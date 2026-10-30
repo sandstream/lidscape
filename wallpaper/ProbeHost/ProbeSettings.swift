@@ -35,13 +35,11 @@ struct ProbeSettings: Codable, Equatable {
     var city: String = "stockholm"
     var theme: String = "paper"
     var variant: String = ""
-    var view: String = "city"
 
     func valid(in options: ProbeOptions) -> Bool {
         options.cities.contains { $0.id == city }
             && options.themes.contains { $0.id == theme }
             && (variant.isEmpty || options.variants.contains { $0.id == variant })
-            && ["city", "map"].contains(view)
     }
 
     static func load(from url: URL, options: ProbeOptions) throws -> ProbeSettings {

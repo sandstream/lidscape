@@ -5,8 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 
 import { buildCity } from './city.js'
-import { buildWorldMap } from './world-map.js'
-import { CITIES, findCity } from './cities/index.js'
+import { findCity } from './cities/index.js'
 import { findTheme } from './themes/index.js'
 import { findVariant } from './variants/index.js'
 import { buildPost } from './post.js'
@@ -20,7 +19,6 @@ const params = new URLSearchParams({
   ...(window.lidscapeSaverOptions ?? {}),
   ...Object.fromEntries(new URLSearchParams(location.search)),
 })
-const view = params.get('view') === 'map' ? 'map' : 'city'
 const lang = pickLang(params.get('lang'), window.lidscapeMacLanguage, ...(navigator.languages ?? [navigator.language]))
 document.documentElement.lang = lang
 const lowQuality = params.get('quality') === 'low'
@@ -59,10 +57,7 @@ moonLight.shadow.radius = 4
 scene.add(moonLight)
 
 const city = buildCity(cityDef, scene, -SCREEN_H / 2, { variant, settings })
-const worldMap = buildWorldMap(scene, CITIES)
-city.root.visible = view === 'city'
-worldMap.root.visible = view === 'map'
-city.setReflections(view === 'city' && !lowQuality)
+city.setReflections(!lowQuality)
 
 const composer = new EffectComposer(renderer)
 composer.addPass(new RenderPass(scene, camera))
@@ -113,7 +108,7 @@ let pointer = null
 
 function updateLabel() {
   let found = null
-  if (pointer && view === 'city' && progress > 0.85) {
+  if (pointer && progress > 0.85) {
     pointerNdc.set(pointer.x * 2 - 1, 1 - pointer.y * 2)
     labelRay.setFromCamera(pointerNdc, camera)
     found = city.pick(labelRay.ray)
@@ -141,11 +136,8 @@ function frame(now) {
   const dt = Math.min(clock.getDelta(), 0.1)
   const target = lid.connected && lid.progress != null ? lid.progress : 1
   progress += (target - progress) * (1 - Math.exp(-dt * 6))
-  if (view === 'map') worldMap.update(progress, 1)
-  else {
-    city.update(progress, 1, clock.elapsedTime)
-    if (!lowQuality) city.renderReflection(renderer, camera)
-  }
+  city.update(progress, 1, clock.elapsedTime)
+  if (!lowQuality) city.renderReflection(renderer, camera)
   composer.render()
   updateLabel()
   window.lidscapeSaverLastRender = Date.now()
@@ -173,13 +165,11 @@ window.lidscapeSaverSetPaused = (value) => {
 
 window.lidscapeSaver = {
   city,
-  worldMap,
   scene,
   camera,
   composer,
   renderer,
   lid,
-  view,
   stop() {
     running = false
     cancelAnimationFrame(frameRequest)

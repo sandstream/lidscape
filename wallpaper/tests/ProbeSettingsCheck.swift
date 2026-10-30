@@ -12,11 +12,15 @@ struct ProbeSettingsCheck {
         let saver = directory.appendingPathComponent("saver.json")
         let originalSaver = Data("unchanged".utf8)
         try originalSaver.write(to: saver)
-        let selected = ProbeSettings(city: "stockholm", theme: "miniature", variant: "christmas", view: "map")
+        let selected = ProbeSettings(city: "stockholm", theme: "miniature", variant: "christmas")
         guard selected.valid(in: options) else { fatalError("Christmas options are missing") }
         try selected.save(to: wallpaper, options: options)
         let restored = try ProbeSettings.load(from: wallpaper, options: options)
         guard restored == selected else { fatalError("Settings did not persist") }
+        guard !selected.script.contains("\"view\"") else { fatalError("View choice remains in scene options") }
+        let legacy = Data("{\"city\":\"stockholm\",\"theme\":\"miniature\",\"variant\":\"christmas\",\"view\":\"map\"}".utf8)
+        try legacy.write(to: wallpaper)
+        guard try ProbeSettings.load(from: wallpaper, options: options) == selected else { fatalError("Legacy map settings were not preserved") }
         guard try Data(contentsOf: saver) == originalSaver else { fatalError("Screen saver settings changed") }
         let before = try Data(contentsOf: wallpaper)
         var invalid = selected

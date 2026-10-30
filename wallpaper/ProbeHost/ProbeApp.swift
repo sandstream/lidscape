@@ -6,7 +6,6 @@ final class ProbeApp: NSObject, NSApplicationDelegate {
     private let city = NSPopUpButton()
     private let theme = NSPopUpButton()
     private let variant = NSPopUpButton()
-    private let viewChoice = NSPopUpButton()
     private let status = NSTextField(wrappingLabelWithString: "")
     private var options: ProbeOptions?
     private let settingsURL = FileManager.default.homeDirectoryForCurrentUser
@@ -22,7 +21,7 @@ final class ProbeApp: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 510, height: 370),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 510, height: 340),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Lidscape bakgrundsprov"
         let stack = NSStackView()
@@ -33,14 +32,7 @@ final class ProbeApp: NSObject, NSApplicationDelegate {
         let title = NSTextField(labelWithString: "Lidscape som bakgrund")
         title.font = NSFont.boldSystemFont(ofSize: 18)
         stack.addArrangedSubview(title)
-        viewChoice.addItem(withTitle: "Stad")
-        viewChoice.item(at: 0)?.representedObject = "city"
-        viewChoice.addItem(withTitle: "Karta")
-        viewChoice.item(at: 1)?.representedObject = "map"
-        viewChoice.target = self
-        viewChoice.action = #selector(viewChanged)
         let rows = NSGridView(views: [
-            [NSTextField(labelWithString: "Bild"), viewChoice],
             [NSTextField(labelWithString: "Stad"), city],
             [NSTextField(labelWithString: "Tema"), theme],
             [NSTextField(labelWithString: "Variant"), variant],
@@ -105,24 +97,16 @@ final class ProbeApp: NSObject, NSApplicationDelegate {
             select(settings.city, in: city)
             select(settings.theme, in: theme)
             select(settings.variant, in: variant)
-            select(settings.view, in: viewChoice)
-            viewChanged()
         } catch {
             status.stringValue = "Kunde inte läsa valen: \(error.localizedDescription)"
         }
-    }
-
-    @objc private func viewChanged() {
-        let isCity = selected(viewChoice) == "city"
-        city.isEnabled = isCity
-        variant.isEnabled = isCity
     }
 
     @objc private func save() {
         do {
             guard let options else { throw ProbeSettingsError.optionsMissing }
             let settings = ProbeSettings(city: selected(city), theme: selected(theme),
-                                         variant: selected(variant), view: selected(viewChoice))
+                                         variant: selected(variant))
             try settings.save(to: settingsURL, options: options)
             status.stringValue = "Bakgrundens inställningar är sparade."
         } catch { status.stringValue = "Kunde inte spara: \(error.localizedDescription)" }

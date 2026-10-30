@@ -12,7 +12,7 @@ try {
   await page.addInitScript(() => {
     window.WebSocket = class { constructor() {} }
   })
-  await page.goto(`${pathToFileURL(pageFile).href}?view=city&city=stockholm&theme=paper&quality=high`)
+  await page.goto(`${pathToFileURL(pageFile).href}?city=stockholm&theme=paper&quality=high`)
   await page.waitForFunction(() => window.lidscapeSaver?.renderer.info.render.frame > 15)
   const error = await page.locator('#error').textContent()
   if (error) throw new Error(`Cannot render the wallpaper poster: ${error}`)
