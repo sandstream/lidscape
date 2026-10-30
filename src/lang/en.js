@@ -32,6 +32,11 @@ export const en = {
     saverDescription: 'Install the screen saver. Choose its picture with Options in Mac settings.',
     saverInstall: 'Install',
     saverUninstall: 'Remove',
+    saverReinstall: 'Reinstall',
+    saverUpdateAvailable: 'The app contains a different version. Select Reinstall to update.',
+    saverReinstallStarted: 'Follow the macOS installation dialog. The previous version remains if you cancel.',
+    saverUpdateNotConfirmed: 'macOS did not confirm the update. The previous version may remain.',
+    saverNotConfirmed: 'macOS did not confirm the installation. Select Install to try again.',
     saverSystem: 'Open Mac settings',
     saverClose: 'Close',
     saverLoading: 'Checking screen saver…',
@@ -110,5 +115,6 @@ export const en = {
     aboutBuild: 'Build your own: get the code and ask an AI coding agent, such as Claude Code, to "Build Gothenburg". The agent follows AGENTS.md in the code, and you can keep the result for yourself or send it to Lidscape.',
     aboutSource: 'The code on GitHub',
     aboutVersion: 'Version {version}',
+    close: 'Close',
   },
 }

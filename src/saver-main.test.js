@@ -67,6 +67,7 @@ test('the offline screen saver draws the city and follows the lid', { timeout: 1
       })
       const landmarks = {
         'City Hall': '1923 · tower 106 m',
+        Kaknästornet: '1967 · 155 m, 170 m with the mast',
         'Riddarholmen Church': 'Cast iron spire 1841 · 91 m',
         'German Church': 'Tower 1886 · 96 m',
         'Stockholm Cathedral': 'Lantern 1743 · 60–66 m',
@@ -108,6 +109,7 @@ test('the offline screen saver draws the city and follows the lid', { timeout: 1
     await page.evaluate(({ x, y }) => window.lidscapeSaverSetPointer(x, y), cityHit)
     const swedishNames = {
       'City Hall': 'Stadshuset',
+      Kaknästornet: 'Kaknästornet',
       'Riddarholmen Church': 'Riddarholmskyrkan',
       'German Church': 'Tyska kyrkan',
       'Stockholm Cathedral': 'Storkyrkan',
