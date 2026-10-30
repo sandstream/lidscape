@@ -38,7 +38,7 @@ See [the world map design](superpowers/specs/2026-10-27-world-map-design.md).
 - Start with an exported still image of the current scene. The still image needs no live inputs.
 - Evaluate a moving background separately. Check battery use and macOS support.
 - Give the moving background its own saved settings. Enable only inputs that work while it is in the background.
-- Investigate a macOS wallpaper extension for the desktop and Lock Screen. [Phosphene and Driftwood](research/macos-lock-screen.md) use private interfaces for moving wallpapers. Test Lidscape's WebKit scene and lid sensor in an isolated prototype before choosing this path.
+- Test a macOS wallpaper extension for the desktop and Lock Screen. [Phosphene and Driftwood](research/macos-lock-screen.md) use private interfaces for moving wallpapers. An isolated probe showed Stockholm on the Lock Screen after Control-Command-Q, and the book followed the physical lid. Test startup while locked, sleep and wake, reliability, battery use, signing, and removal before choosing this path.
 
 ### iPhone motion screen saver
 
