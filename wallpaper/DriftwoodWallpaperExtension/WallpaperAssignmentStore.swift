@@ -77,7 +77,7 @@ final class WallpaperAssignmentStore: @unchecked Sendable {
     static let shared = WallpaperAssignmentStore()
 
     private static let notification =
-        "se.sandstream.lidscape.websensorprobe.assignmentsChanged"
+        "se.sandstream.lidscape.wallpaper.assignmentsChanged"
     private static let manifestFilename = "driftwood-assignments.json"
     private static let acknowledgmentFilename =
         "driftwood-assignment-ack.json"

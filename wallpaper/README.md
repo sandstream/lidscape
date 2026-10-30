@@ -1,10 +1,14 @@
-# Wallpaper experiment
+# Wallpaper for macOS
 
-This directory preserves the local experiment that showed Lidscape on the macOS Lock Screen. It is not a finished product or an installer.
+This directory contains the wallpaper host and extension. The Mac app includes controls to install and remove the wallpaper. The feature is not ready for release.
 
 The experiment uses private macOS interfaces. It was tested on one Mac running macOS 27. It may stop working after a macOS update. App Store distribution is not established.
 
-The probe app offers separate choices for city, theme, and variant. The variant list includes Christmas. It stores those choices in the wallpaper extension's container. It does not change the screen saver's settings. Older settings that selected the world map now display the city. The app reports read and write errors. Reopening the app loads its saved choices. Active views check for changes and reload the scene. A local test saved Christmas and displayed it on the Lock Screen. Live changes and the current startup code still need native tests.
+The app now uses the bundle identifier `se.sandstream.lidscape.wallpaper`. The extension uses the same identifier with `.extension` appended. Settings saved by the earlier `websensorprobe` app are not migrated. The previous probe and its settings are not removed.
+
+The app accepts `--register-only` for a windowless discovery check. It waits for PlugInKit to report this app's extension and exits with a nonzero status if discovery fails. This does not select a wallpaper. The Mac app used this mode to register the extension in a real Mac test.
+
+The Mac app offers separate choices for city, theme, and variant. The variant list includes Christmas. It stores those choices in a shared app group. It does not change the screen saver's settings. Older settings that selected the world map now display the city. Active views check for changes and reload the scene. A real Mac test saved Christmas before selecting the wallpaper. The Lock Screen displayed Stockholm, and Peter confirmed that the book followed the lid. Live changes while the wallpaper is active still need a native test.
 
 The renderer captures a 1280 by 720 WebKit view with a target of 15 frames per second. It logs the measured rate every ten seconds. The first interval includes startup. A separate local test reached about 15 frames per second in stable intervals. Peter reported smoother snowfall and confirmed that the book followed the lid on the Lock Screen. One interval had a lower rate. The renderer uses full scene quality so that Christmas ice is visible. It does not adapt to the display resolution. Each wallpaper surface creates its own WebKit view. Battery and memory use have not been measured.
 
@@ -12,9 +16,13 @@ The capture schedule targets ten frames per second on battery and five under ser
 
 The experiment uses a separate sensor app and a localhost connection. The extension has permission to make outbound network connections. The connection has no server authentication. The scene clears its lid angle when the connection fails. A browser test covers this reset; a real sensor disconnection in the extension remains untested.
 
-The experiment has no installation flow, removal flow, or previous wallpaper restoration. Startup while locked, sleep and wake, display changes, long-running behavior, and distribution remain untested. Do not replace an existing user installation with this experiment.
+The Mac app installed and removed the wallpaper in a real Mac test. The app removed its extension registration before removal. The user must select another wallpaper before removal or update. The app cannot restore the previous wallpaper automatically. Updates in macOS, startup while locked, sleep and wake, display changes, long-running behavior, and distribution remain untested.
 
-The macOS 27 SDK reports six concurrency warnings in the upstream rendering code. Some AVFoundation operations need main-actor isolation. The rendering and teardown paths need an asynchronous redesign and runtime tests before release.
+The macOS 27 SDK reports six concurrency warnings in the upstream rendering code. They concern main-actor access to AVFoundation display layer properties. The video renderer accounts for three warnings. The layer deck and surface account for three.
+
+Moving individual calls to the main actor does not establish exclusive ownership. The render queue can still change the same layers during a build, geometry update, or teardown. A fix needs one clear owner for layer state and an asynchronous handoff between that owner and the render queue. It must preserve the order of flush, layer reuse, cancellation, and the first frame.
+
+Before release, test the real video and city renderers on a Mac. Check rapid content changes, resize, pause and resume, teardown, and two displays. Check the Lock Screen, sleep, and wake. `sh wallpaper/tests/check-video-renderer.sh` checks video setup, decoding, pause, resume, and a missing file. It does not prove thread safety.
 
 ## Build
 

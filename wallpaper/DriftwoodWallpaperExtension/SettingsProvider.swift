@@ -5,8 +5,8 @@ import Foundation
 /// macOS gets one permanent choice per display; Driftwood changes the content
 /// behind that choice through the assignment manifest.
 func buildSettingsViewModelsXPC() async -> AnyObject? {
-    let bundleID = Bundle.main.bundleIdentifier ?? "se.sandstream.lidscape.websensorprobe.extension"
-    let groupID = GroupID(id: "se.sandstream.lidscape.websensorprobe.display-wallpapers")
+    let bundleID = Bundle.main.bundleIdentifier ?? "se.sandstream.lidscape.wallpaper.extension"
+    let groupID = GroupID(id: "se.sandstream.lidscape.wallpaper.display-wallpapers")
     // With native wallpaper turned off in Driftwood, offering these choices in Wallpaper
     // Settings would invite the user to select a provider the app has stopped driving.
     let slots = WallpaperPrefs.shared.nativeWallpaperEnabled
@@ -64,7 +64,7 @@ func buildSettingsViewModelsXPC() async -> AnyObject? {
     let group = SettingsGroup(
         id: groupID,
         items: items,
-        localizedName: "Lidscape Sensor wallpaper test",
+        localizedName: "Lidscape",
         disposability: .none,
         sortOrder: -100,
         sortID: GroupSortID(id: "com.apple.wallpaper.aerials"),

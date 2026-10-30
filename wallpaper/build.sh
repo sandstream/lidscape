@@ -3,11 +3,12 @@
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${LIDSCAPE_WALLPAPER_BUILD_OUTPUT:-"$ROOT/dist/wallpaper-probe"}
-if [ -e "$OUT/Lidscape Sensor Wallpaper Test.app" ]; then
-  echo "A previous build exists at $OUT/Lidscape Sensor Wallpaper Test.app." >&2
+if [ -e "$OUT/Lidscape Wallpaper.app" ]; then
+  echo "A previous build exists at $OUT/Lidscape Wallpaper.app." >&2
   echo 'Choose an empty directory with LIDSCAPE_WALLPAPER_BUILD_OUTPUT.' >&2
   exit 1
 fi
+VERSION=${LIDSCAPE_WALLPAPER_VERSION:-0.0.1}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/lidscape-wallpaper-build.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 test -f "$ROOT/node_modules/three/build/three.module.js" || { echo 'Install workspace dependencies first.' >&2; exit 1; }
@@ -26,20 +27,20 @@ IDENTITY=${APPLE_SIGNING_IDENTITY:--}
 codesign --force --sign "$IDENTITY" --options runtime "$WORK/ProbeHost/Lidscape Sensor.app"
 xcodebuild -quiet -project "$WORK/LidscapeSensorWallpaperProbe.xcodeproj" \
   -scheme LidscapeSensorWallpaperProbe -configuration Release -derivedDataPath "$WORK/build" \
-  CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=1 MARKETING_VERSION=0.0.1 build
-APP="$WORK/build/Build/Products/Release/Lidscape Sensor Wallpaper Test.app"
+  CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$VERSION" MARKETING_VERSION="$VERSION" build
+APP="$WORK/build/Build/Products/Release/Lidscape Wallpaper.app"
 EXTENSION="$APP/Contents/Extensions/LidscapeWallpaperExtension.appex"
 mkdir -p "$APP/Contents/Resources/Licenses"
 cp "$WORK/DRIFTWOOD-LICENSE" "$WORK/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/Licenses/"
 codesign --force --sign "$IDENTITY" --options runtime \
   --entitlements "$WORK/DriftwoodWallpaperExtension/DriftwoodWallpaperExtension.entitlements" "$EXTENSION"
-codesign --force --sign "$IDENTITY" --options runtime "$APP"
+codesign --force --sign "$IDENTITY" --options runtime --entitlements "$WORK/ProbeHost/ProbeHost.entitlements" "$APP"
 codesign --verify --deep --strict "$APP"
 mkdir -p "$OUT"
-if [ -e "$OUT/Lidscape Sensor Wallpaper Test.app" ]; then
-  echo "Remove the previous build at $OUT/Lidscape Sensor Wallpaper Test.app before rebuilding." >&2
+if [ -e "$OUT/Lidscape Wallpaper.app" ]; then
+  echo "Remove the previous build at $OUT/Lidscape Wallpaper.app before rebuilding." >&2
   exit 1
 fi
 cp -R "$APP" "$OUT/"
-codesign --verify --deep --strict "$OUT/Lidscape Sensor Wallpaper Test.app"
-echo "Built $OUT/Lidscape Sensor Wallpaper Test.app"
+codesign --verify --deep --strict "$OUT/Lidscape Wallpaper.app"
+echo "Built $OUT/Lidscape Wallpaper.app"

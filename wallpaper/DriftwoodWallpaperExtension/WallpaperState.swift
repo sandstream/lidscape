@@ -99,7 +99,7 @@ final class WallpaperState: Sendable {
                 let state = Unmanaged<WallpaperState>.fromOpaque(observer).takeUnretainedValue()
                 state.clearCaches()
             },
-            "se.sandstream.lidscape.websensorprobe.libraryChanged" as CFString,
+            "se.sandstream.lidscape.wallpaper.libraryChanged" as CFString,
             nil,
             .deliverImmediately,
         )

@@ -4,7 +4,7 @@ import os
 /// Extension-side reader for shared preferences written by the main app,
 /// and writer for extension state (isActive) read by the app.
 ///
-/// Thread-safe via `OSAllocatedUnfairLock`. Observes `se.sandstream.lidscape.websensorprobe.prefsChanged`
+/// Thread-safe via `OSAllocatedUnfairLock`. Observes `se.sandstream.lidscape.wallpaper.prefsChanged`
 /// Darwin notification to reload when the app writes new values.
 final class WallpaperPrefs: @unchecked Sendable {
     static let shared = WallpaperPrefs()
@@ -285,7 +285,7 @@ final class WallpaperPrefs: @unchecked Sendable {
                 WallpaperPrefs.shared.reload()
                 WallpaperPrefs.shared.applyCurrentState()
             },
-            "se.sandstream.lidscape.websensorprobe.prefsChanged" as CFString,
+            "se.sandstream.lidscape.wallpaper.prefsChanged" as CFString,
             nil,
             .deliverImmediately,
         )
@@ -300,7 +300,7 @@ final class WallpaperPrefs: @unchecked Sendable {
         CFNotificationCenterRemoveObserver(
             center,
             observer,
-            CFNotificationName("se.sandstream.lidscape.websensorprobe.prefsChanged" as CFString),
+            CFNotificationName("se.sandstream.lidscape.wallpaper.prefsChanged" as CFString),
             nil,
         )
     }
@@ -330,7 +330,8 @@ final class WallpaperPrefs: @unchecked Sendable {
             pauseWhenOccluded: pauseWhenOccluded,
             desktopOccluded: displayOccluded,
             pauseOnBattery: pauseOnBattery,
-            powerState: PowerMonitor.shared.currentState
+            powerState: PowerMonitor.shared.currentState,
+            displayID: displayID
         )
         if state.isDisplayAsleep
             || (context.isPreview && state.isPreviewIdle(key)) {
@@ -385,6 +386,7 @@ final class WallpaperPrefs: @unchecked Sendable {
                 desktopOccluded: isDesktopOccluded,
                 pauseOnBattery: pauseOnBattery,
                 powerState: power,
+                displayID: nil,
             )
             let policy: PlaybackPolicy = state.isDisplayAsleep
                 ? .paused
@@ -414,6 +416,7 @@ final class WallpaperPrefs: @unchecked Sendable {
                     desktopOccluded: isDisplayOccluded,
                     pauseOnBattery: pauseOnBattery,
                     powerState: power,
+                    displayID: displayID,
                 )
                 let policy: PlaybackPolicy = state.isDisplayAsleep
                     ? .paused
@@ -445,7 +448,7 @@ final class WallpaperPrefs: @unchecked Sendable {
         let center = CFNotificationCenterGetDarwinNotifyCenter()
         CFNotificationCenterPostNotification(
             center,
-            CFNotificationName("se.sandstream.lidscape.websensorprobe.stateChanged" as CFString),
+            CFNotificationName("se.sandstream.lidscape.wallpaper.stateChanged" as CFString),
             nil,
             nil,
             true,

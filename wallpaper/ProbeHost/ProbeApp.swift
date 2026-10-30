@@ -1,5 +1,51 @@
 import AppKit
 
+enum WallpaperRegistration {
+    static let extensionID = "se.sandstream.lidscape.wallpaper.extension"
+
+    static func containsExpectedExtension(_ output: String, path: String) -> Bool {
+        output.split(separator: "\n").contains { line in
+            let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
+            guard fields.count >= 4 else { return false }
+            let identity = fields[0].trimmingCharacters(in: .whitespaces)
+            guard !identity.hasPrefix("-") else { return false }
+            let enabledIdentity = identity.hasPrefix("+")
+                ? String(identity.dropFirst()).trimmingCharacters(in: .whitespaces)
+                : identity
+            return enabledIdentity.hasPrefix(extensionID + "(") && String(fields.last!) == path
+        }
+    }
+
+    // This mode checks discovery only. It does not claim that the wallpaper is selected.
+    static func waitForDiscovery(bundleURL: URL) -> Int32 {
+        let path = bundleURL.appendingPathComponent("Contents/Extensions/LidscapeWallpaperExtension.appex")
+            .standardizedFileURL.path
+        let deadline = Date().addingTimeInterval(10)
+        repeat {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/pluginkit")
+            task.arguments = ["-m", "-A", "-D", "-v", "-i", extensionID]
+            let output = Pipe()
+            task.standardOutput = output
+            task.standardError = FileHandle.nullDevice
+            do {
+                try task.run()
+                let data = output.fileHandleForReading.readDataToEndOfFile()
+                task.waitUntilExit()
+                if task.terminationStatus == 0,
+                   let text = String(data: data, encoding: .utf8),
+                   containsExpectedExtension(text, path: path) { return 0 }
+            } catch {
+                FileHandle.standardError.write(Data("Cannot check wallpaper extension registration.\n".utf8))
+                return 1
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        } while Date() < deadline
+        FileHandle.standardError.write(Data("Wallpaper extension was not discovered.\n".utf8))
+        return 1
+    }
+}
+
 @main
 final class ProbeApp: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
@@ -8,10 +54,11 @@ final class ProbeApp: NSObject, NSApplicationDelegate {
     private let variant = NSPopUpButton()
     private let status = NSTextField(wrappingLabelWithString: "")
     private var options: ProbeOptions?
-    private let settingsURL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Containers/se.sandstream.lidscape.websensorprobe.extension/Data/Documents/lidscape-wallpaper-settings.json")
 
     static func main() {
+        if CommandLine.arguments.dropFirst().contains("--register-only") {
+            exit(WallpaperRegistration.waitForDiscovery(bundleURL: Bundle.main.bundleURL))
+        }
         let app = NSApplication.shared
         let delegate = ProbeApp()
         app.delegate = delegate
@@ -23,7 +70,7 @@ final class ProbeApp: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 510, height: 340),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = "Lidscape bakgrundsprov"
+        window.title = "Lidscape bakgrund"
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -89,7 +136,7 @@ final class ProbeApp: NSObject, NSApplicationDelegate {
             variant.lastItem?.representedObject = ""
             addChoices(options.variants, to: variant)
             let settings: ProbeSettings
-            do { settings = try ProbeSettings.load(from: settingsURL, options: options) }
+            do { settings = ProbeSettings(shared: try options.sharedStore.load()) }
             catch {
                 settings = ProbeSettings()
                 status.stringValue = "Kunde inte läsa sparade val: \(error.localizedDescription) Välj nya och spara."
@@ -107,7 +154,7 @@ final class ProbeApp: NSObject, NSApplicationDelegate {
             guard let options else { throw ProbeSettingsError.optionsMissing }
             let settings = ProbeSettings(city: selected(city), theme: selected(theme),
                                          variant: selected(variant))
-            try settings.save(to: settingsURL, options: options)
+            try options.sharedStore.save(settings.shared)
             status.stringValue = "Bakgrundens inställningar är sparade."
         } catch { status.stringValue = "Kunde inte spara: \(error.localizedDescription)" }
     }

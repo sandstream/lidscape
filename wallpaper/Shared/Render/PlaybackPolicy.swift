@@ -13,6 +13,12 @@ enum PlaybackPolicy: Int, Comparable {
     /// WallpaperAgent never switches to "idle" — but the user cannot see anything.
     static let brightnessPauseThreshold: Float = 0.05
 
+    /// The measured backlight belongs to the built-in display only.
+    /// An external or unknown display must not inherit that brightness.
+    static func brightnessForDisplay(_ builtInBrightness: Float, isBuiltIn: Bool?) -> Float {
+        isBuiltIn == true ? builtInBrightness : 1.0
+    }
+
     static func < (lhs: PlaybackPolicy, rhs: PlaybackPolicy) -> Bool {
         lhs.rawValue < rhs.rawValue
     }
@@ -41,7 +47,7 @@ enum PlaybackPolicy: Int, Comparable {
         // --- paused tier ---
         if userPaused { worst = max(worst, .paused) }
         if thermalState == .critical { worst = max(worst, .paused) }
-        if batteryLevel < 10 { worst = max(worst, .paused) }
+        if isOnBattery, batteryLevel < 10 { worst = max(worst, .paused) }
         if activityState.contains("suspended") { worst = max(worst, .paused) }
         if presentationMode == "idle" { worst = max(worst, .paused) }
         if pauseOnBattery, isOnBattery { worst = max(worst, .paused) }

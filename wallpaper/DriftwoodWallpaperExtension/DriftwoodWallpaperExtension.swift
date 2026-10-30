@@ -148,7 +148,7 @@ final class DriftwoodWallpaperExtension: NSObject, AppExtension {
                 VideoLibrary.shared.scan()
                 extensionLog("[Extension] Library changed notification received, re-scanned")
             },
-            "se.sandstream.lidscape.websensorprobe.libraryChanged" as CFString,
+            "se.sandstream.lidscape.wallpaper.libraryChanged" as CFString,
             nil,
             .deliverImmediately,
         )

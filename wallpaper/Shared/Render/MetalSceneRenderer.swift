@@ -29,7 +29,6 @@ final class MetalSceneRenderer: @unchecked Sendable {
     private var measureStart = Date()
     private var sceneOptions: ProbeOptions?
     private var sceneSettings = ProbeSettings()
-    private var settingsData: Data?
     private var settingsCheckedAt = Date.distantPast
     private var lastImage: CGImage?
     private let imageLock = NSLock()
@@ -61,9 +60,7 @@ final class MetalSceneRenderer: @unchecked Sendable {
             do {
                 let options = try ProbeOptions.load(from: .main)
                 sceneOptions = options
-                let path = settingsURL
-                settingsData = try? Data(contentsOf: path)
-                do { sceneSettings = try ProbeSettings.load(from: path, options: options) }
+                do { sceneSettings = ProbeSettings(shared: try options.sharedStore.load()) }
                 catch { renderLog("[Lidscape Web Sensor] Cannot read wallpaper settings: \(error.localizedDescription)") }
             } catch {
                 renderLog("[Lidscape Web Sensor] Cannot load wallpaper choices: \(error.localizedDescription)")
@@ -185,19 +182,11 @@ final class MetalSceneRenderer: @unchecked Sendable {
               ) else { return "window.lidscapeSaverSetPointer?.(null, null);" }
         return "window.lidscapeSaverSetPointer?.(\(point.x), \(point.y));"
     }
-    private var settingsURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Documents/lidscape-wallpaper-settings.json")
-    }
-
     @MainActor private func refreshSettings(in webView: WKWebView) {
         guard Date().timeIntervalSince(settingsCheckedAt) >= 1, let sceneOptions else { return }
         settingsCheckedAt = Date()
-        let nextData = try? Data(contentsOf: settingsURL)
-        guard nextData != settingsData else { return }
-        settingsData = nextData
         do {
-            let next = try ProbeSettings.load(from: settingsURL, options: sceneOptions)
+            let next = ProbeSettings(shared: try sceneOptions.sharedStore.load())
             guard next != sceneSettings else { return }
             sceneSettings = next
             loaded = false

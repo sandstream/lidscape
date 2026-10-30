@@ -55,12 +55,12 @@ enum ProbeBootstrap {
             let anchor = directory.appendingPathComponent("anchor.driftwoodscene", isDirectory: true)
             if !files.fileExists(atPath: anchor.path) { try files.copyItem(at: scene, to: anchor) }
             let slot: [String: String] = ["displayUUID": displayUUID, "choiceID": ProbeChoiceMapping.choiceID(forDisplay: displayUUID),
-                "displayName": "Lidscape Sensor test (Display \(index + 1))", "anchorPath": "anchor.driftwoodscene/scene.json"]
+                "displayName": "Lidscape (Display \(index + 1))", "anchorPath": "anchor.driftwoodscene/scene.json"]
             let slotData = try JSONSerialization.data(withJSONObject: slot, options: [.sortedKeys])
             try createIfMissing(slotData, at: directory.appendingPathComponent("slot.json"))
             let entry = DisplayPlaylistEntry(contentUUID: "A2643CE4-826D-44D6-9B9F-D87CC004A16D", kind: .metalScene,
                 resourcePath: "probe-content/Pulse.driftwoodscene/scene.json", posterPath: "probe-content/poster.png",
-                title: "Lidscape Sensor test", durationSeconds: 0)
+                title: "Lidscape", durationSeconds: 0)
             assignments[displayUUID] = try DisplayWallpaperAssignment(displayUUID: displayUUID, entries: [entry], assignmentRevision: 1)
         }
         guard !assignments.isEmpty else { throw NSError(domain: "LidscapeWallpaperProbe", code: 4) }

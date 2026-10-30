@@ -62,3 +62,24 @@ struct ProbeSettings: Codable, Equatable {
         return "window.lidscapeSaverOptions = Object.assign({quality:'high'}, \(String(decoding: data, as: UTF8.self)));"
     }
 }
+
+// Bridge the common group store to the scene's existing option types.
+extension ProbeOptions {
+    var sharedCatalog: WallpaperSettingsCatalog {
+        WallpaperSettingsCatalog(cities: Set(cities.map(\.id)), themes: Set(themes.map(\.id)), variants: Set(variants.map(\.id)))
+    }
+
+    var sharedStore: WallpaperSharedSettingsStore {
+        .appGroup(WallpaperSharedSettingsStore.groupIdentifier, catalog: sharedCatalog)
+    }
+}
+
+extension ProbeSettings {
+    init(shared: WallpaperSharedSettings) {
+        self.init(city: shared.city, theme: shared.theme, variant: shared.variant)
+    }
+
+    var shared: WallpaperSharedSettings {
+        WallpaperSharedSettings(city: city, theme: theme, variant: variant)
+    }
+}

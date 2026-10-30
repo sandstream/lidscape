@@ -73,7 +73,7 @@ final class PowerMonitor: Sendable {
         // notification when the user drags the slider, and `screensDidSleep`
         // doesn't fire when brightness is held at zero manually.
         let scheduler = NSBackgroundActivityScheduler(
-            identifier: "se.sandstream.lidscape.websensorprobe.powerCheck",
+            identifier: "se.sandstream.lidscape.wallpaper.powerCheck",
         )
         scheduler.interval = 30
         scheduler.tolerance = 15

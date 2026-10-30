@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// The extension evaluates policy from a `PowerMonitor.PowerState` snapshot. That type is
 /// extension-only (it polls IOKit power sources and the backlight), so this convenience
@@ -13,6 +14,7 @@ extension PlaybackPolicy {
         desktopOccluded: Bool,
         pauseOnBattery: Bool,
         powerState: PowerMonitor.PowerState,
+        displayID: CGDirectDisplayID?,
     ) -> PlaybackPolicy {
         compute(
             presentationMode: presentationMode,
@@ -25,7 +27,10 @@ extension PlaybackPolicy {
             thermalState: powerState.thermalState,
             isOnBattery: powerState.isOnBattery,
             batteryLevel: powerState.batteryLevel,
-            displayBrightness: powerState.displayBrightness,
+            displayBrightness: brightnessForDisplay(
+                powerState.displayBrightness,
+                isBuiltIn: displayID.map { CGDisplayIsBuiltin($0) != 0 }
+            ),
         )
     }
 }

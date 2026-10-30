@@ -3,7 +3,8 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/lidscape-wallpaper-settings-test.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
-xcrun swiftc "$ROOT/wallpaper/ProbeHost/ProbeSettings.swift" \
+xcrun swiftc "$ROOT/wallpaper/Shared/WallpaperSharedSettings.swift" \
+  "$ROOT/wallpaper/ProbeHost/ProbeSettings.swift" \
   "$ROOT/wallpaper/tests/ProbeSettingsCheck.swift" -o "$WORK/check"
 "$WORK/check" "$ROOT/wallpaper/ProbeHost/options.json"
 node "$ROOT/screensaver/options.mjs" > "$WORK/options.json"
