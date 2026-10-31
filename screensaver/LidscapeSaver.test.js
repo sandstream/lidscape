@@ -346,7 +346,9 @@ preview.exerciseStalledPreview()
 })
 
 
-test('stopping the screen saver closes its sensor connection', {
+// macOS 27 posts willstop but does not call stopAnimation() on a real stop.
+for (const stopMode of ['stopAnimation', 'willstop']) {
+test(`stopping the screen saver with ${stopMode} closes its sensor connection`, {
   skip: process.platform !== 'darwin' && 'The screen saver requires macOS',
   timeout: 60000,
 }, async t => {
@@ -440,7 +442,13 @@ test('stopping the screen saver closes its sensor connection', {
       server.once('error', reject)
       server.listen(0, '127.0.0.1', resolve)
     })
-    const source = await readFile(fileURLToPath(new URL('./LidscapeSaver.swift', import.meta.url)), 'utf8')
+    const original = await readFile(fileURLToPath(new URL('./LidscapeSaver.swift', import.meta.url)), 'utf8')
+    // Post the stop notification to this process only, not to the whole session.
+    const source = original.replaceAll('DistributedNotificationCenter.default()', 'NotificationCenter.default')
+    if (stopMode === 'willstop' && source === original) throw new Error('The stop notification seam was not found')
+    const stop = stopMode === 'willstop'
+      ? 'NotificationCenter.default.post(name: Notification.Name("com.apple.screensaver.willstop"), object: nil)'
+      : 'stopAnimation()'
     const testSource = `${source}
 private final class SensorTestInput: @unchecked Sendable {
     private let lock = NSLock()
@@ -460,6 +468,7 @@ private final class SensorTestInput: @unchecked Sendable {
 }
 extension LidscapeSaverView {
     func exerciseSensorDisconnect(port: Int) {
+        if "${stopMode}" == "willstop" { observeScreenSaverStop() }
         sensorActive = true
         let session = URLSession(configuration: .ephemeral)
         let task = session.webSocketTask(with: URL(string: "ws://127.0.0.1:\\(port)")!)
@@ -476,7 +485,7 @@ extension LidscapeSaverView {
         let input = SensorTestInput()
         let signal = input.waitForByte()
         precondition(signal == Data([83]), "The test must signal the stop")
-        stopAnimation()
+        ${stop}
         DispatchQueue.main.async { FileHandle.standardOutput.write(Data("main-loop-active\\n".utf8)) }
         let closed = input.waitForByte()
         precondition(closed == Data([68]), "The test must observe the closed connection")
@@ -529,6 +538,7 @@ view.exerciseSensorDisconnect(port: Int(CommandLine.arguments[1])!)
     await rm(dir, { recursive: true, force: true })
   }
 })
+}
 
 for (const closeMode of ['tcp', 'websocket']) {
   test(`the screen saver reconnects after ${closeMode} sensor disconnect`, {

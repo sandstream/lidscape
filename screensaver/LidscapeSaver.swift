@@ -113,6 +113,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     private var sensorActive = false
     private var sensorHelperURL: URL?
     private var lastLidAngle: Int?
+    private var stopObserver: NSObjectProtocol?
     private var settingsSheet: NSWindow?
     private var cityChoice: NSPopUpButton?
     private var themeChoice: NSPopUpButton?
@@ -221,6 +222,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
             fallbackTimer = timer
         }
         saverLog.debug("start preview=\(self.isPreview) size=\(self.bounds.width)x\(self.bounds.height)")
+        if !isPreview { observeScreenSaverStop() }
         if let fallbackView {
             fallbackView.removeFromSuperview()
             addSubview(fallbackView, positioned: .above, relativeTo: webView)
@@ -330,7 +332,22 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
         }
     }
 
+    /// macOS 27 posts willstop but does not call stopAnimation() when the user ends the
+    /// screen saver. Without this, each start leaves one more sensor connection open.
+    func observeScreenSaverStop() {
+        guard stopObserver == nil else { return }
+        stopObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.screensaver.willstop"), object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stopAnimation() }
+        }
+    }
+
     override func stopAnimation() {
+        if let stopObserver {
+            DistributedNotificationCenter.default().removeObserver(stopObserver)
+            self.stopObserver = nil
+        }
         animationActive = false
         fallbackTimer?.invalidate()
         fallbackTimer = nil
