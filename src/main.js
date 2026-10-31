@@ -13,6 +13,7 @@ import { THEMES, findTheme } from './themes/index.js'
 import { VARIANTS, findVariant } from './variants/index.js'
 import { buildPost } from './post.js'
 import { allows } from './traits.js'
+import { withLook, LIGHT } from './look.js'
 import { setOffAxis } from './offaxis.js'
 import { ambientTime, reducedMotion, stepFlight } from './motion.js'
 import { connectLid } from './lid.js'
@@ -76,9 +77,15 @@ function withLocalModel(def, file) {
   return { ...def, model: { ...def.model, parts: [], steps: true, ldraw: file, ldrawTurn: Math.PI } }
 }
 
-// A city may set its own light; the default is the original lavender dusk.
+// A theme is the artistic form of the whole picture; a variant is an occasion
+// laid over it. Both come from the URL, with their settings, so a link or the
+// app can set them.
 const cityDef = withLocalModel(findCity(params.get('city')), params.get('ldraw'))
-const light = { sky: '#a39be6', ground: '#2a2452', key: '#d6d0ff', keyIntensity: 2.2, keyFrom: [-30, 45, 40], ...cityDef.light }
+const theme = findTheme(params.get('theme'))
+const variant = findVariant(params.get('variant'))
+// A city may set its own light; a variant's look can change it (src/look.js).
+const sceneDef = withLook(cityDef, [variant])
+const light = { ...LIGHT, ...sceneDef.light }
 scene.add(new THREE.HemisphereLight(light.sky, light.ground, 1.25))
 const moonLight = new THREE.DirectionalLight(light.key, light.keyIntensity)
 moonLight.position.set(...light.keyFrom)
@@ -92,11 +99,6 @@ moonLight.shadow.normalBias = 0.05
 moonLight.shadow.radius = 4
 scene.add(moonLight)
 
-// A theme is the artistic form of the whole picture; a variant is an occasion
-// laid over it. Both come from the URL, with their settings, so a link or the
-// app can set them.
-const theme = findTheme(params.get('theme'))
-const variant = findVariant(params.get('variant'))
 const allSettings = [...theme.settings, ...(variant?.settings ?? [])]
 const settings = {}
 for (const s of allSettings) {
@@ -109,7 +111,7 @@ if (variant) connectShake(shake)
 // Movement is a URL choice while Push puppet is a prototype (docs/superpowers/specs/2026-10-30-movement-research.md).
 const movement = params.get('movement') === 'puppet' ? 'puppet' : 'popup'
 const motion = reducedMotion(window)
-const city = buildCity(cityDef, scene, -SCREEN_H / 2, { variant, settings, shake: () => shake.energy, movement, reduceMotion: motion.reduce })
+const city = buildCity(sceneDef, scene, -SCREEN_H / 2, { variant, settings, shake: () => shake.energy, movement, reduceMotion: motion.reduce })
 const worldMap = buildWorldMap(scene, CITIES)
 let flight = params.get('view') === 'map' ? 1 : 0
 let flightTarget = params.has('enter') ? 0 : flight
