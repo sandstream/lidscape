@@ -22,10 +22,11 @@ function discTexture() {
   return new THREE.CanvasTexture(canvas)
 }
 
-// Snow falling through the whole depth of the scene, from the far hills to just
-// behind the glass.
-function snowfall(fx, ctx) {
-  const COUNT = 2600
+// Particles falling through the whole depth of the scene, from the far hills to
+// just behind the glass. Snow, leaves and petals share this; they differ in
+// count, size, speed, sway, picture and colours.
+function fallingPoints(fx, ctx, o) {
+  const COUNT = o.count
   const BOX = { x: 56, yTop: 48, zFar: -80, zNear: -1 }
   const r = ctx.random
   const pos = new Float32Array(COUNT * 3)
@@ -34,14 +35,21 @@ function snowfall(fx, ctx) {
     pos[i * 3] = (r() - 0.5) * 2 * BOX.x
     pos[i * 3 + 1] = r() * BOX.yTop
     pos[i * 3 + 2] = BOX.zFar + r() * (BOX.zNear - BOX.zFar)
-    flake.push({ speed: 1.6 + r() * 2.2, sway: 0.4 + r() * 0.8, phase: r() * Math.PI * 2 })
+    flake.push({ speed: o.speed[0] + r() * o.speed[1], sway: o.sway[0] + r() * o.sway[1], phase: r() * Math.PI * 2 })
   }
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  if (o.colors) {
+    const rgb = new Float32Array(COUNT * 3)
+    const c = new THREE.Color()
+    for (let i = 0; i < COUNT; i++) c.set(o.colors[Math.floor(r() * o.colors.length)]).toArray(rgb, i * 3)
+    geo.setAttribute('color', new THREE.BufferAttribute(rgb, 3))
+  }
   const mat = new THREE.PointsMaterial({
     color: '#ffffff',
-    size: 0.6,
-    map: discTexture(),
+    size: o.size,
+    map: o.texture(),
+    vertexColors: !!o.colors,
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -50,8 +58,27 @@ function snowfall(fx, ctx) {
   points.frustumCulled = false
   ctx.root.add(points)
 
+  // With o.fromTrees, leaves leave a tree crown, fall to the quay and start over
+  // from a crown. Trees say where they stand in ctx.treeSpots; the first update
+  // reads it, so the order of the effects does not matter. Without trees, the
+  // leaves fall from the sky as snow does.
+  let spots = null
+  const place = (i, scatter) => {
+    const s = spots[Math.floor(r() * spots.length)]
+    const f = flake[i]
+    f.ground = s.y
+    f.wind = (r() - 0.3) * 0.8
+    pos[i * 3] = s.x + (r() - 0.5) * 2 * s.half
+    pos[i * 3 + 1] = scatter ? s.y + r() * (s.top - s.y) : s.top - r() * (s.top - s.y) * 0.4
+    pos[i * 3 + 2] = s.z + r() * s.depth
+  }
+
   let last = null
   return ({ progress, time }) => {
+    if (spots === null) {
+      spots = o.fromTrees && ctx.treeSpots?.length ? ctx.treeSpots : []
+      if (spots.length) for (let i = 0; i < COUNT; i++) place(i, true)
+    }
     const amount = ctx.setting(fx.setting, 1)
     const dt = last == null ? 0 : Math.min(time - last, 0.1)
     last = time
@@ -60,12 +87,60 @@ function snowfall(fx, ctx) {
     for (let i = 0; i < COUNT; i++) {
       const f = flake[i]
       let y = pos[i * 3 + 1] - f.speed * dt
+      if (spots.length) {
+        pos[i * 3 + 1] = y
+        pos[i * 3] += (Math.sin(time * 0.9 + f.phase) * f.sway + f.wind) * dt
+        if (y < f.ground) place(i, false)
+        continue
+      }
       if (y < 0) y += BOX.yTop
       pos[i * 3 + 1] = y
       pos[i * 3] += Math.sin(time * 0.9 + f.phase) * f.sway * dt
     }
     geo.attributes.position.needsUpdate = true
   }
+}
+
+function snowfall(fx, ctx) {
+  return fallingPoints(fx, ctx, { count: 2600, size: 0.6, speed: [1.6, 2.2], sway: [0.4, 0.8], texture: discTexture })
+}
+
+// A leaf is a pointed oval and a petal a plain one; both are painted white so
+// the colour list can tint them.
+function leafTexture(shape) {
+  const size = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.beginPath()
+  if (shape === 'petal') {
+    ctx.ellipse(size / 2, size / 2, size * 0.24, size * 0.4, 0.5, 0, Math.PI * 2)
+  } else {
+    ctx.moveTo(size * 0.5, size * 0.04)
+    ctx.lineTo(size * 0.82, size * 0.4)
+    ctx.lineTo(size * 0.62, size * 0.96)
+    ctx.lineTo(size * 0.42, size * 0.7)
+    ctx.lineTo(size * 0.18, size * 0.4)
+  }
+  ctx.closePath()
+  ctx.fill()
+  return new THREE.CanvasTexture(canvas)
+}
+
+// Leaves or petals drifting down, slower and more swaying than snow. With
+// from: 'trees' they fall from the crowns of the round trees.
+function falling(fx, ctx) {
+  const shape = fx.shape ?? 'leaf'
+  return fallingPoints(fx, ctx, {
+    count: fx.count ?? (fx.from === 'trees' ? 180 : 700),
+    fromTrees: fx.from === 'trees',
+    size: fx.size ?? 1.6,
+    speed: fx.speed ?? [0.8, 1.2],
+    sway: fx.sway ?? [1.2, 1.6],
+    colors: fx.colors ?? ['#ffffff'],
+    texture: () => leafTexture(shape),
+  })
 }
 
 function signedArea(pts) {
@@ -259,6 +334,58 @@ function ice(fx, ctx) {
   }
 }
 
+// The outline of a tree, as one or more shapes around x = 0, base on y = 0.
+function treeShapes(kind, H, W, tiers) {
+  const trunk = (w, h) => {
+    const t = new THREE.Shape()
+    t.moveTo(-w / 2, 0)
+    t.lineTo(w / 2, 0)
+    t.lineTo(w / 2, h)
+    t.lineTo(-w / 2, h)
+    return t
+  }
+  if (kind === 'round') {
+    const crown = new THREE.Shape()
+    crown.absarc(0, 0.62 * H, 0.38 * H, 0, Math.PI * 2)
+    return [trunk(0.1 * W, 0.4 * H), crown]
+  }
+  if (kind === 'bare') {
+    // Branches are thin slanted strips that start on the trunk and fork upwards.
+    const branch = (x, y, dx, dy, w) => {
+      const b = new THREE.Shape()
+      b.moveTo(x - w, y)
+      b.lineTo(x + dx - w * 0.4, y + dy)
+      b.lineTo(x + dx + w * 0.4, y + dy)
+      b.lineTo(x + w, y)
+      return b
+    }
+    const t = 0.05 * W
+    return [
+      trunk(0.12 * W, 0.62 * H),
+      branch(0, 0.38 * H, -0.34 * W, 0.4 * H, t),
+      branch(0, 0.45 * H, 0.36 * W, 0.42 * H, t),
+      branch(0, 0.6 * H, -0.16 * W, 0.4 * H, t),
+      branch(0, 0.6 * H, 0.18 * W, 0.38 * H, t),
+    ]
+  }
+  const shape = new THREE.Shape()
+  shape.moveTo(-0.05 * W, 0)
+  shape.lineTo(0.05 * W, 0)
+  shape.lineTo(0.05 * W, 0.12 * H)
+  for (const [y, half] of tiers) {
+    shape.lineTo(half * W * 2 * 0.5 + 0.0, 0.12 * H + y * H)
+    shape.lineTo(0.06 * W, 0.12 * H + (y + 0.24) * H)
+  }
+  shape.lineTo(0, H)
+  for (const [y, half] of [...tiers].reverse()) {
+    shape.lineTo(-0.06 * W, 0.12 * H + (y + 0.24) * H)
+    shape.lineTo(-half * W, 0.12 * H + y * H)
+  }
+  shape.lineTo(-0.05 * W, 0.12 * H)
+  shape.lineTo(-0.05 * W, 0)
+  return shape
+}
+
 // Christmas trees on the quay: paper trees between the lamps, with twinkling
 // bulbs and a star. Where a quay has no lamps, they stand at an even spacing.
 function trees(fx, ctx) {
@@ -276,26 +403,15 @@ function trees(fx, ctx) {
   }
   if (!spots.length) return () => {}
 
-  // Three tiers and a trunk, drawn once around x = 0 and moved into place.
-  const shape = new THREE.Shape()
+  // Drawn once around x = 0 and moved into place. A fir has three tiers and a
+  // trunk; a round tree a crown on a trunk; a bare tree a trunk with branches.
+  const shapeKind = fx.shape ?? 'fir'
   const tiers = [[0, 0.42], [0.3, 0.34], [0.58, 0.25]]
-  shape.moveTo(-0.05 * W, 0)
-  shape.lineTo(0.05 * W, 0)
-  shape.lineTo(0.05 * W, 0.12 * H)
-  for (const [y, half] of tiers) {
-    shape.lineTo(half * W * 2 * 0.5 + 0.0, 0.12 * H + y * H)
-    shape.lineTo(0.06 * W, 0.12 * H + (y + 0.24) * H)
-  }
-  shape.lineTo(0, H)
-  for (const [y, half] of [...tiers].reverse()) {
-    shape.lineTo(-0.06 * W, 0.12 * H + (y + 0.24) * H)
-    shape.lineTo(-half * W, 0.12 * H + y * H)
-  }
-  shape.lineTo(-0.05 * W, 0.12 * H)
-  shape.lineTo(-0.05 * W, 0)
-  const treeGeo = new THREE.ExtrudeGeometry(shape, { depth: ctx.cardDepth, bevelEnabled: false })
-  // A little of its own green, so the tree reads as green and not grey at night.
-  const treeMat = new THREE.MeshStandardMaterial({ color: fx.color ?? '#1d6b3a', emissive: fx.color ?? '#1d6b3a', emissiveIntensity: 0.35, roughness: 0.95, metalness: 0 })
+  const treeGeo = new THREE.ExtrudeGeometry(treeShapes(shapeKind, H, W, tiers), { depth: ctx.cardDepth, bevelEnabled: false })
+  // A little of its own colour, so the tree reads as green and not grey at night.
+  const foliage = fx.foliage ?? [fx.color ?? '#1d6b3a']
+  const treeMats = foliage.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.35, roughness: 0.95, metalness: 0 }))
+  const decorated = shapeKind === 'fir'
   const starMat = new THREE.MeshBasicMaterial({ color: fx.star ?? '#ffd28a', toneMapped: false, transparent: true, opacity: 0 })
   const starGeo = new THREE.ShapeGeometry(starShape(0.13 * H))
   const starBase = new THREE.Color(fx.star ?? '#ffd28a')
@@ -304,11 +420,14 @@ function trees(fx, ctx) {
   const bulbs = []
   const m = new THREE.Matrix4()
   for (const spot of spots) {
-    const tree = new THREE.Mesh(treeGeo, treeMat)
+    if (shapeKind === 'round') ctx.treeSpots?.push({ x: spot.x, y: spot.y, top: spot.y + H, half: W * 0.35, z: spot.layer.def.z, depth: ctx.cardDepth })
+    const tree = new THREE.Mesh(treeGeo, treeMats.length > 1 ? treeMats[Math.floor(ctx.random() * treeMats.length)] : treeMats[0])
     tree.position.set(spot.x, spot.y, 0)
+    spot.layer.pivot.add(tree)
+    if (!decorated) continue
     const star = new THREE.Mesh(starGeo, starMat)
     star.position.set(spot.x, spot.y + H, ctx.cardDepth + 0.03)
-    spot.layer.pivot.add(tree, star)
+    spot.layer.pivot.add(star)
     // Bulbs in rows across each tier, narrower towards the top.
     for (const [y, half] of tiers) {
       for (let row = 0; row < 2; row++) {
@@ -447,7 +566,77 @@ function globeSnow(fx, ctx) {
   }
 }
 
-const EFFECTS = { snowfall, snowcaps, stringLights, windowStars, ice, trees, windowGarlands, globeSnow }
+// Carved pumpkin lanterns: a glowing face in a share of the windows. The window
+// behind goes dim, as with the advent stars, so the face reads as light.
+function windowLanterns(fx, ctx) {
+  const backing = new THREE.MeshBasicMaterial({ color: '#2a1d30', transparent: true, opacity: 0 })
+  const mat = new THREE.MeshBasicMaterial({ color: fx.color ?? '#ff8a1f', toneMapped: false, transparent: true, opacity: 0 })
+  const base = new THREE.Color(fx.color ?? '#ff8a1f')
+  const pane = new THREE.PlaneGeometry(1, 1)
+  const face = (radius) => {
+    const s = new THREE.Shape()
+    s.absarc(0, 0, radius, 0, Math.PI * 2)
+    const hole = (pts) => {
+      const h = new THREE.Path()
+      pts.forEach(([x, y], i) => (i ? h.lineTo(x * radius, y * radius) : h.moveTo(x * radius, y * radius)))
+      s.holes.push(h)
+    }
+    hole([[-0.55, 0.3], [-0.2, 0.3], [-0.375, 0.65]])
+    hole([[0.2, 0.3], [0.55, 0.3], [0.375, 0.65]])
+    hole([[-0.55, -0.15], [-0.3, -0.5], [-0.1, -0.3], [0.1, -0.5], [0.3, -0.3], [0.55, -0.15], [0, -0.7]])
+    return new THREE.ShapeGeometry(s)
+  }
+  for (const layer of ctx.layers) {
+    for (const w of layer.windows) {
+      if (w.w < 0.3 || w.h < 0.5 || ctx.random() > fx.share) continue
+      const back = new THREE.Mesh(pane, backing)
+      back.scale.set(w.w, w.h, 1)
+      back.position.set(w.x, w.y, ctx.cardDepth + 0.025 + (w.dz ?? 0))
+      const lantern = new THREE.Mesh(face(Math.min(w.w, w.h) * 0.46), mat)
+      lantern.position.set(w.x, w.y, ctx.cardDepth + 0.035 + (w.dz ?? 0))
+      layer.pivot.add(back, lantern)
+    }
+  }
+  return ({ lightLevel }) => {
+    backing.opacity = lightLevel * 0.85
+    mat.opacity = lightLevel
+    mat.color.copy(base).multiplyScalar(1 + 1.6 * lightLevel)
+  }
+}
+
+// Mist: thin soft bands between the cards, drifting slowly. Each sits at its own
+// depth, so the bands slide against each other as the head moves.
+function mist(fx, ctx) {
+  const size = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = 4
+  canvas.height = size
+  const c = canvas.getContext('2d')
+  const g = c.createLinearGradient(0, 0, 0, size)
+  g.addColorStop(0, 'rgba(255,255,255,0)')
+  g.addColorStop(0.5, 'rgba(255,255,255,1)')
+  g.addColorStop(1, 'rgba(255,255,255,0)')
+  c.fillStyle = g
+  c.fillRect(0, 0, 4, size)
+  const texture = new THREE.CanvasTexture(canvas)
+  const zs = fx.zs ?? [-60, -35, -15]
+  const peak = fx.opacity ?? 0.35
+  const bands = zs.map((z) => {
+    const mat = new THREE.MeshBasicMaterial({ color: fx.color ?? '#c9b8d8', map: texture, transparent: true, opacity: 0, depthWrite: false })
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(240, fx.height ?? 9), mat)
+    mesh.position.set(0, fx.y ?? 2.5, z)
+    ctx.root.add(mesh)
+    return { mesh, phase: ctx.random() * Math.PI * 2, speed: 0.15 + ctx.random() * 0.2 }
+  })
+  return ({ progress, time }) => {
+    for (const b of bands) {
+      b.mesh.material.opacity = peak * clamp01((progress - 0.3) / 0.4)
+      b.mesh.position.x = Math.sin(time * 0.5 * b.speed + b.phase) * 6
+    }
+  }
+}
+
+const EFFECTS = { snowfall, falling, snowcaps, stringLights, windowStars, ice, trees, windowGarlands, windowLanterns, mist, globeSnow }
 export const EFFECT_TYPES = Object.keys(EFFECTS)
 
 // Builds the variant's effects that this city allows, and returns one update.

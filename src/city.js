@@ -788,6 +788,7 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {}, s
     floor,
     paper,
     cardDepth: CARD_DEPTH,
+    treeSpots: [],
     water: mirror.material.uniforms,
     random: rng(def.id.length * 977),
     setting: (id, fallback) => settings[id] ?? fallback,

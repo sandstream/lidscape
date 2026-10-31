@@ -18,7 +18,7 @@ const ITEM_TYPES = ['house', 'tower', 'hill', 'arcade', 'lamp', 'outline']
 const MODEL_PIECES = ['profile', 'box', 'wheel', 'ring', 'ball', 'cylinder', 'brick']
 // Keep in step with EFFECTS in src/effects.js and POST_STEPS in src/post.js.
 const POST_STEPS = ['tiltShift', 'grade', 'paint']
-const EFFECT_TYPES = ['snowfall', 'snowcaps', 'stringLights', 'windowStars', 'ice', 'trees', 'windowGarlands', 'globeSnow']
+const EFFECT_TYPES = ['snowfall', 'falling', 'snowcaps', 'stringLights', 'windowStars', 'ice', 'trees', 'windowGarlands', 'windowLanterns', 'mist', 'globeSnow']
 const HEX = /^#[0-9a-f]{6}$/i
 const errors = []
 const fail = (where, msg) => errors.push(`${where}: ${msg}`)

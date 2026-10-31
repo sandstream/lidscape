@@ -28,7 +28,13 @@ worktree `../lidscape-seasons`.
 | 1.3 | Apply `look` in `buildCity()` and in the lights in `src/main.js`. A variant without `look` gives the same picture as today. | `src/main.test.js` and a screenshot of Christmas that matches `main`. |
 | 1.4 | `look.moon: false` hides the moon. `look.windows.litShare` changes the lit windows. | Unit test, and the summer picture in step 3.2. |
 
-## Phase 2: new effects
+## Phase 2: new effects (done 2026-10-31, frame time still open)
+
+Tests: `src/effects.seasons.test.js`. Leaves can fall from the round trees
+(`from: 'trees'`): trees report their crowns in `ctx.treeSpots`, and a leaf that
+lands on the quay starts over from a crown. Without trees they fall from the
+sky. Frame time was not measured: headless Chromium stays at its 120 Hz cap
+with and without effects. Measure on a real Mac in row 5.3.
 
 | Row | Work | Check |
 |---|---|---|
