@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import ColorSync
 import Darwin
@@ -55,9 +56,10 @@ enum ProbeBootstrap {
             let anchor = directory.appendingPathComponent("anchor.driftwoodscene", isDirectory: true)
             if !files.fileExists(atPath: anchor.path) { try files.copyItem(at: scene, to: anchor) }
             let slot: [String: String] = ["displayUUID": displayUUID, "choiceID": ProbeChoiceMapping.choiceID(forDisplay: displayUUID),
-                "displayName": "Lidscape (Display \(index + 1))", "anchorPath": "anchor.driftwoodscene/scene.json"]
+                "displayName": slotName(screenName: screenName(for: display), index: index), "anchorPath": "anchor.driftwoodscene/scene.json"]
             let slotData = try JSONSerialization.data(withJSONObject: slot, options: [.sortedKeys])
-            try createIfMissing(slotData, at: directory.appendingPathComponent("slot.json"))
+            // Replace the file so a slot written by an older build gets the screen name.
+            try replaceFile(slotData, at: directory.appendingPathComponent("slot.json"))
             let entry = DisplayPlaylistEntry(contentUUID: "A2643CE4-826D-44D6-9B9F-D87CC004A16D", kind: .metalScene,
                 resourcePath: "probe-content/Pulse.driftwoodscene/scene.json", posterPath: "probe-content/poster.png",
                 title: "Lidscape", durationSeconds: 0)
@@ -69,6 +71,21 @@ enum ProbeBootstrap {
         let prefsData = try JSONSerialization.data(withJSONObject: prefs, options: [.sortedKeys])
         try writeStateLocked(docs: docs, defaults: assignments, prefsData: prefsData, encoder: encoder)
         extensionLog("Lidscape test: prepared \(assignments.count) display choices")
+    }
+
+    static func slotName(screenName: String?, index: Int) -> String {
+        let name = screenName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return "Lidscape (\(name.isEmpty ? "Display \(index + 1)" : name))"
+    }
+
+    private static func screenName(for display: CGDirectDisplayID) -> String? {
+        NSScreen.screens.first {
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display
+        }?.localizedName
+    }
+
+    static func replaceFile(_ data: Data, at destination: URL) throws {
+        try data.write(to: destination, options: .atomic)
     }
 
     // All writers that add assignments must hold this lock for the read and write.

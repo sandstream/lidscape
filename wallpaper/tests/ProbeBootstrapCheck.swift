@@ -97,6 +97,13 @@ struct ProbeBootstrapCheck {
         try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: existing)
         try ProbeBootstrap.createIfMissing(Data("replacement".utf8), at: symlink)
         try checkFile(existing, equals: Data("original".utf8), "Create followed an existing link")
+        precondition(ProbeBootstrap.slotName(screenName: "Built-in Retina Display", index: 1) == "Lidscape (Built-in Retina Display)", "Slot name ignored the screen name")
+        precondition(ProbeBootstrap.slotName(screenName: "  ", index: 1) == "Lidscape (Display 2)", "Blank screen name has no fallback")
+        precondition(ProbeBootstrap.slotName(screenName: nil, index: 0) == "Lidscape (Display 1)", "Missing screen name has no fallback")
+        let slot = docs.appendingPathComponent("slot.json")
+        try Data("{\"displayName\":\"Lidscape (Display 2)\"}".utf8).write(to: slot)
+        try ProbeBootstrap.replaceFile(Data("{\"displayName\":\"Lidscape (Studio)\"}".utf8), at: slot)
+        try checkFile(slot, equals: Data("{\"displayName\":\"Lidscape (Studio)\"}".utf8), "Slot refresh kept the old name")
         print("Wallpaper bootstrap: OK")
     }
 }
