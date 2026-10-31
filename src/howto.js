@@ -16,11 +16,13 @@ function seenList() {
   }
 }
 
-export function setupHowTo({ t, lang, theme, variant }) {
+export function setupHowTo({ t, lang, theme, variants = [] }) {
   const dialog = document.getElementById('howto')
   const list = dialog.querySelector('ul')
-  const own = [theme, variant].filter((x) => x?.howTo)
-  const key = [theme.id, variant?.id].filter(Boolean).join('+')
+  const own = [theme, ...variants].filter((x) => x?.howTo)
+  // Only a theme or variant with lines of its own changes the key, so the season
+  // changing with the date does not open the window again.
+  const key = [theme.id, ...variants.filter((v) => v.howTo).map((v) => v.id)].join('+')
 
   dialog.querySelector('h2').textContent = t.howToTitle
   const item = (s, heading) => {

@@ -5,6 +5,7 @@
 // win. Later looks win over earlier ones: the occasion over the season.
 
 import * as THREE from 'three'
+import { allows } from './traits.js'
 
 // The light a city gets when it sets none: the original lavender dusk.
 export const LIGHT = { sky: '#a39be6', ground: '#2a2452', key: '#d6d0ff', keyIntensity: 2.2, keyFrom: [-30, 45, 40] }
@@ -27,12 +28,19 @@ function apply(base, look) {
   return out
 }
 
+// A look is one object, or a list of { requires, look } parts: a part needs the
+// city to have its trait, as an effect does.
+function parts(city, look) {
+  if (!look) return []
+  return Array.isArray(look) ? look.filter((p) => allows(city, p.requires)).map((p) => p.look) : [look]
+}
+
 // Returns the city with the looks applied, or the city itself when nothing applies.
 export function withLook(city, sources) {
-  const active = sources.filter((s) => s?.look || (s && city.seasons?.[s.id]))
+  const active = sources.filter((s) => s && (s.look || city.seasons?.[s.id]))
   if (!active.length) return city
   let out = { ...city, light: { ...LIGHT, ...city.light } }
-  for (const s of active) if (s.look) out = apply(out, s.look)
+  for (const s of active) for (const look of parts(city, s.look)) out = apply(out, look)
   for (const s of active) if (city.seasons?.[s.id]) out = apply(out, city.seasons[s.id])
   return out
 }

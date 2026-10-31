@@ -62,3 +62,13 @@ test('moon: false hides the moon and stars at night', () => {
     assert.equal(stars.visible, false)
   } finally { restore() }
 })
+
+test('a look can be a list of parts that each need a trait of the city', () => {
+  const season = { id: 'summer', look: [{ look: { windows: { litShare: 0.3 } } }, { requires: 'lightNights', look: { moon: false } }] }
+  const light = { ...city, traits: { lightNights: true } }
+  const dark = { ...city, traits: { lightNights: false } }
+  assert.equal(withLook(light, [season]).moon, false)
+  assert.equal(withLook(light, [season]).windows.litShare, 0.3)
+  assert.equal(withLook(dark, [season]).moon, undefined)
+  assert.equal(withLook(dark, [season]).windows.litShare, 0.3)
+})

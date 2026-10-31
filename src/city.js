@@ -550,7 +550,8 @@ function windowMesh(windows, z, r, dark = WINDOW_DARK, litShare = 1) {
   return { mesh, thresholds, flicker }
 }
 
-export function buildCity(def, scene, floorY, { variant = null, settings = {}, shake = () => 0, movement = 'popup', reduceMotion = false } = {}) {
+// variants: the season and the occasion in effect, each with effects to build.
+export function buildCity(def, scene, floorY, { variants = [], settings = {}, shake = () => 0, movement = 'popup', reduceMotion = false } = {}) {
   const puppet = movement === 'puppet'
   // One slack value per card for the push puppet shader (src/movement.js).
   const slack = { value: new Array(16).fill(0) }
@@ -781,7 +782,7 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {}, s
   glow.position.set(0, 7, def.water.zFrom + 2)
   root.add(glow)
 
-  const updateEffects = buildEffects(variant, def, {
+  const updateEffects = buildEffects(variants, def, {
     root,
     shake,
     layers,

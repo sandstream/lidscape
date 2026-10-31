@@ -44,7 +44,14 @@ with and without effects. Measure on a real Mac in row 5.3.
 | 2.4 | `mist`: thin layers between the cards that move with the parallax. | Browser check with the lid moving. |
 | 2.5 | Add the new types to `EFFECT_TYPES`. | `node tools/check-cities.mjs` prints OK. |
 
-## Phase 3: four seasons and Halloween
+## Phase 3: four seasons and Halloween (done 2026-10-31)
+
+Screenshots: `docs/spring.png`, `docs/summer.png`, `docs/autumn.png`,
+`docs/winter.png`, `docs/halloween.png` (Halloween over autumn). Row 4.1 and
+4.2 came along: `src/season.js` picks the season from the date and the latitude,
+and the season picker has "Follow the date". Per decision 3, the occasion does
+not follow the date. Browser tests now pin `season=none`, so they do not depend
+on the date.
 
 | Row | Work | Check |
 |---|---|---|

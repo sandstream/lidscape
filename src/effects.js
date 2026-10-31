@@ -391,16 +391,24 @@ function treeShapes(kind, H, W, tiers) {
 function trees(fx, ctx) {
   const H = fx.height ?? 1.3
   const W = H * 0.62
+  // A spot holds one tree: the first tree effect to take it keeps it, so an
+  // occasion's trees and a season's trees share the quay without overlapping.
+  const claimed = (ctx.claimed ??= new Set())
   const spots = []
-  for (const layer of ctx.layers) {
+  ctx.layers.forEach((layer, li) => {
     for (const item of layer.def.items) {
       if (item.type !== 'arcade') continue
       const lamps = layer.def.items.filter((it) => it.type === 'lamp' && it.x > item.x0 && it.x < item.x1).map((it) => it.x).sort((a, b) => a - b)
       const xs = lamps.length > 1 ? lamps.slice(1).map((x, i) => (x + lamps[i]) / 2) : []
       if (!xs.length) for (let x = item.x0 + 4; x < item.x1 - 4; x += 8) xs.push(x)
-      for (const x of xs) if (ctx.random() < (fx.share ?? 0.6)) spots.push({ layer, x, y: item.h })
+      for (const x of xs) {
+        const key = `${li}:${x.toFixed(2)}`
+        if (claimed.has(key) || ctx.random() >= (fx.share ?? 0.6)) continue
+        claimed.add(key)
+        spots.push({ layer, x, y: item.h })
+      }
     }
-  }
+  })
   if (!spots.length) return () => {}
 
   // Drawn once around x = 0 and moved into place. A fir has three tiers and a
@@ -636,13 +644,61 @@ function mist(fx, ctx) {
   }
 }
 
-const EFFECTS = { snowfall, falling, snowcaps, stringLights, windowStars, ice, trees, windowGarlands, windowLanterns, mist, globeSnow }
+// Grave candles for All Saints Day: small red lanterns along the quay, each with
+// a flame that flickers when it is dark.
+function graveCandles(fx, ctx) {
+  const glass = new THREE.Color(fx.glass ?? '#6a1a1a')
+  const flame = new THREE.Color(fx.flame ?? '#ffb050')
+  const spots = []
+  for (const layer of ctx.layers) {
+    for (const item of layer.def.items) {
+      if (item.type !== 'arcade') continue
+      for (let x = item.x0 + 1.5; x < item.x1 - 1; x += fx.spacing ?? 3.2) {
+        if (ctx.random() < (fx.share ?? 0.6)) spots.push({ pivot: layer.pivot, x: x + (ctx.random() - 0.5), y: item.h })
+      }
+    }
+  }
+  const bodyGeo = new THREE.PlaneGeometry(0.34, 0.5)
+  const flameGeo = new THREE.CircleGeometry(0.11, 10)
+  const m = new THREE.Matrix4()
+  const groups = new Map()
+  for (const s of spots) {
+    if (!groups.has(s.pivot)) groups.set(s.pivot, [])
+    groups.get(s.pivot).push(s)
+  }
+  const flames = []
+  for (const [pivot, list] of groups) {
+    const bodies = new THREE.InstancedMesh(bodyGeo, new THREE.MeshBasicMaterial({ color: glass }), list.length)
+    const lights = new THREE.InstancedMesh(flameGeo, new THREE.MeshBasicMaterial({ toneMapped: false }), list.length)
+    list.forEach((s, i) => {
+      bodies.setMatrixAt(i, m.makeTranslation(s.x, s.y + 0.25, ctx.cardDepth + 0.03))
+      lights.setMatrixAt(i, m.makeTranslation(s.x, s.y + 0.3, ctx.cardDepth + 0.04))
+      lights.setColorAt(i, glass)
+    })
+    pivot.add(bodies, lights)
+    flames.push({ lights, phase: list.map(() => ctx.random() * Math.PI * 2), count: list.length })
+  }
+  const tmp = new THREE.Color()
+  return ({ lightLevel, time }) => {
+    for (const { lights, phase, count } of flames) {
+      for (let i = 0; i < count; i++) {
+        const flicker = 0.8 + 0.2 * Math.sin(time * 7 + phase[i]) * Math.sin(time * 3.1 + phase[i] * 2)
+        tmp.copy(flame).multiplyScalar(1 + 1.2 * lightLevel * flicker).lerp(glass, 1 - lightLevel)
+        lights.setColorAt(i, tmp)
+      }
+      lights.instanceColor.needsUpdate = true
+    }
+  }
+}
+
+const EFFECTS = { snowfall, falling, snowcaps, stringLights, windowStars, ice, trees, windowGarlands, windowLanterns, mist, graveCandles, globeSnow }
 export const EFFECT_TYPES = Object.keys(EFFECTS)
 
-// Builds the variant's effects that this city allows, and returns one update.
-export function buildEffects(variant, city, ctx) {
-  if (!variant) return () => {}
-  const updates = variant.effects
+// Builds the effects that this city allows, and returns one update.
+// variants is one variant or a list: the effects of all of them are built, in order.
+export function buildEffects(variants, city, ctx) {
+  const list = [variants].flat().filter(Boolean)
+  const updates = list.flatMap((v) => v.effects)
     .filter((fx) => allows(city, fx.requires))
     .map((fx) => EFFECTS[fx.type](fx, ctx))
   return (state) => updates.forEach((u) => u(state))

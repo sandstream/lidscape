@@ -173,3 +173,48 @@ test('leaves fall from the sky when no tree has told where it stands', () => {
     assert.ok([...Array(20).keys()].some((i) => pos.getY(i) > 10), 'some leaves start high in the sky')
   } finally { restore() }
 })
+
+test('grave candles are lit lanterns along the quay that glow in the dark', () => {
+  const restore = installCanvas()
+  try {
+    const variant = { effects: [{ type: 'graveCandles', requires: 'allSaintsCandles', share: 1 }] }
+    const none = quay()
+    buildEffects(variant, { traits: { allSaintsCandles: false } }, { root: new THREE.Group(), layers: [none], cardDepth: 0.3, random: seeded() })({ lightLevel: 1, time: 0 })
+    assert.equal(none.pivot.children.length, 0)
+
+    const layer = quay()
+    const update = buildEffects(variant, { traits: { allSaintsCandles: true } }, { root: new THREE.Group(), layers: [layer], cardDepth: 0.3, random: seeded() })
+    const flames = layer.pivot.children.find((c) => c.isInstancedMesh && c.geometry.type === 'CircleGeometry')
+    assert.ok(flames && flames.count > 3, 'several candles on a 40 unit quay')
+    update({ lightLevel: 0, time: 0 })
+    const dark = flames.instanceColor.getX(0)
+    update({ lightLevel: 1, time: 0 })
+    assert.ok(flames.instanceColor.getX(0) > dark + 0.2, 'the flame lights up')
+    assert.ok(EFFECT_TYPES.includes('graveCandles'))
+  } finally { restore() }
+})
+
+test('a tree spot goes to the first tree effect; later trees leave it alone', () => {
+  const restore = installCanvas()
+  try {
+    const layer = quay()
+    const ctx = { root: new THREE.Group(), layers: [layer], cardDepth: 0.3, random: seeded(), setting: (_, d) => d, treeSpots: [] }
+    buildEffects({ effects: [{ type: 'trees', share: 1, shape: 'fir' }, { type: 'trees', share: 1, shape: 'round' }] }, { traits: {} }, ctx)
+    const firs = quay()
+    buildEffects({ effects: [{ type: 'trees', share: 1, shape: 'fir' }] }, { traits: {} }, { root: new THREE.Group(), layers: [firs], cardDepth: 0.3, random: seeded(), setting: (_, d) => d })
+    assert.equal(layer.pivot.children.length, firs.pivot.children.length, 'the second set found every spot taken')
+    assert.equal(ctx.treeSpots.length, 0)
+  } finally { restore() }
+})
+
+test('trees of one effect that cover only some spots leave the rest to the next', () => {
+  const restore = installCanvas()
+  try {
+    const layer = quay()
+    const ctx = { root: new THREE.Group(), layers: [layer], cardDepth: 0.3, random: seeded(), setting: (_, d) => d, treeSpots: [] }
+    buildEffects({ effects: [{ type: 'trees', share: 0.5, shape: 'bare' }, { type: 'trees', share: 1, shape: 'round' }] }, { traits: {} }, ctx)
+    const spotsInQuay = 4 // x = 4, 12, 20 and 28 on the 40 unit quay
+    assert.equal(layer.pivot.children.length, spotsInQuay, 'every spot has exactly one tree')
+    assert.ok(ctx.treeSpots.length > 0 && ctx.treeSpots.length < spotsInQuay)
+  } finally { restore() }
+})

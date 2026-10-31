@@ -44,7 +44,7 @@ test('the browser can switch views, fold the map, zoom, and open the city guide'
       }
     })
     await useLocalModules(page, { serveFiles: true })
-    await page.goto(`${url}?view=map&quality=low&lang=sv`, { waitUntil: 'domcontentloaded' })
+    await page.goto(`${url}?view=map&quality=low&lang=sv&season=none`, { waitUntil: 'domcontentloaded' })
     console.log('main browser test: document loaded')
     await page.waitForFunction(() => window.lidscape?.worldMap)
     console.log('main browser test: Lidscape ready')
@@ -593,4 +593,31 @@ test('a motif flies to the world map and back without a card of its own', { time
     await browser?.close()
     server.kill()
   }
+})
+
+test('the season picker follows the date, and a chosen season or occasion changes the picture', { timeout: 120000 }, async () => {
+  const { withPage } = await import('./browser.test-support.js')
+  await withPage(5192, '?quality=low&lang=en&city=stockholm&progress=1&season=autumn&variant=halloween', null, async (page, errors) => {
+    await page.waitForFunction(() => window.lidscape?.worldMap)
+    assert.equal(await page.locator('#season').inputValue(), 'autumn')
+    assert.equal(await page.locator('#variant').inputValue(), 'halloween')
+    assert.deepEqual(await page.locator('#season option').allInnerTexts(), ['Follow the date', 'Spring', 'Summer', 'Autumn', 'Winter', 'No season'])
+    assert.deepEqual(await page.locator('#variant option').allInnerTexts(), ['No occasion', 'Christmas', 'Halloween'])
+    await page.locator('#season').selectOption('winter')
+    await page.waitForURL(/season=winter/)
+    await page.waitForFunction(() => window.lidscape?.worldMap)
+    assert.equal(await page.locator('#season').inputValue(), 'winter')
+    assert.equal(await page.locator('#theme-settings label').count(), 1, 'winter shows a snow slider')
+    assert.deepEqual(errors, [])
+  })
+  await withPage(5193, '?quality=low&lang=en&city=stockholm&progress=1', null, async (page, errors) => {
+    await page.waitForFunction(() => window.lidscape?.worldMap)
+    assert.equal(await page.locator('#season').inputValue(), 'auto')
+    assert.deepEqual(errors, [])
+  })
+  await withPage(5194, '?quality=low&lang=en&city=stockholm&progress=1&season=winter&variant=christmas', null, async (page, errors) => {
+    await page.waitForFunction(() => window.lidscape?.worldMap)
+    assert.equal(await page.locator('#theme-settings label').count(), 1, 'winter and Christmas share one snow slider')
+    assert.deepEqual(errors, [])
+  })
 })

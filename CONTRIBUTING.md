@@ -125,21 +125,52 @@ Apple Silicon Mac, and a slow Mac falls back to lower quality.
 
 # Add a variant
 
-A variant is an occasion laid over any theme, such as Christmas. It is a file
-in `src/variants/`, listed in `src/variants/index.js`. It lists effects from
-`src/effects.js` and its settings:
+A variant is laid over any theme. There are two kinds, and one of each can be
+chosen at the same time:
+
+- a season (`kind: 'season'`): spring, summer, autumn or winter. The page
+  follows the date until someone chooses a season, and south of the equator the
+  seasons are reversed (`src/season.js`).
+- an occasion (`kind: 'occasion'`): Christmas or Halloween.
+
+A variant is a file in `src/variants/`, listed in `src/variants/index.js`. It
+can change the light with `look`, and lists effects from `src/effects.js` and
+its settings:
 
 ```js
-export const christmas = {
-  id: 'christmas',
-  name: { sv: 'Jul', en: 'Christmas' },
+export const autumn = {
+  id: 'autumn',
+  kind: 'season',
+  name: { sv: 'Höst', en: 'Autumn' },
+  look: { sky: { horizon: ['#e8903a', 0.45] }, light: { key: ['#ffb060', 0.4] } },
   effects: [
-    { type: 'stringLights', colors: ['#ffd9a0'] },
-    { type: 'snowfall', requires: 'snow', setting: 'snow' },
+    { type: 'trees', requires: 'autumnColour', shape: 'round', foliage: ['#d8531a', '#e8902a'] },
+    { type: 'falling', requires: 'autumnColour', from: 'trees', shape: 'leaf', colors: ['#d8531a'] },
+    { type: 'mist', opacity: 0.18 },
   ],
-  settings: [{ id: 'snow', label: { sv: 'Snö', en: 'Snow' }, min: 0, max: 1, step: 0.01, default: 0.6, requires: 'snow' }],
 }
 ```
+
+A look value `[colour, amount]` mixes the city's own colour toward the colour,
+so the look works for every city. Any other value replaces the city's value.
+`moon: false` hides the moon and the stars. A look can be a list of parts, each
+with its own `requires`, as the light summer night in `summer.js`. A city that
+looks wrong can give its own values under `seasons.<variant id>` in its file.
+
+The effects:
+
+| Effect | What it draws |
+|---|---|
+| `snowfall`, `snowcaps`, `ice` | Snow in the air, on the roofs and on the water |
+| `falling` | Leaves or petals; with `from: 'trees'` they fall from the round trees and start over |
+| `trees` | Trees on the quay: `fir`, `round` or `bare`, with a `foliage` colour list |
+| `stringLights`, `windowStars`, `windowGarlands` | Christmas lights and decorations |
+| `windowLanterns` | Carved pumpkin faces in windows |
+| `graveCandles` | Lit grave lanterns along the quay |
+| `mist` | Soft bands between the cards |
+
+A quay spot holds one tree. The occasion's trees take their spots first, and
+the season's trees fill the rest.
 
 Rules for variants:
 
@@ -154,7 +185,9 @@ Rules for variants:
    does.
 
 Theme and variant settings share the URL, so their ids must differ:
-`?theme=miniature&focus=0.4&variant=christmas&snow=0.3`.
+`?theme=miniature&focus=0.4&season=winter&variant=christmas&snow=0.3`. A season
+and an occasion may share a setting that is the same in every way, as the snow
+of winter and Christmas; it shows once.
 
 # Add a language
 

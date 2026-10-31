@@ -10,7 +10,8 @@ import { MAP_WIDTH, MAP_HEIGHT } from './map-layout.js'
 import { CITIES, findCity } from './cities/index.js'
 import { MOTIFS } from './motifs/index.js'
 import { THEMES, findTheme } from './themes/index.js'
-import { VARIANTS, findVariant } from './variants/index.js'
+import { SEASONS, OCCASIONS, findSeason, findVariant } from './variants/index.js'
+import { resolveSeason } from './season.js'
 import { buildPost } from './post.js'
 import { allows } from './traits.js'
 import { withLook, LIGHT } from './look.js'
@@ -77,14 +78,19 @@ function withLocalModel(def, file) {
   return { ...def, model: { ...def.model, parts: [], steps: true, ldraw: file, ldrawTurn: Math.PI } }
 }
 
-// A theme is the artistic form of the whole picture; a variant is an occasion
-// laid over it. Both come from the URL, with their settings, so a link or the
-// app can set them.
+// A theme is the artistic form of the whole picture. A season (it follows the
+// date unless the link says otherwise) and an occasion (Christmas, Halloween)
+// are laid over it, and they combine. All come from the URL, with their settings,
+// so a link or the app can set them.
 const cityDef = withLocalModel(findCity(params.get('city')), params.get('ldraw'))
 const theme = findTheme(params.get('theme'))
 const variant = findVariant(params.get('variant'))
-// A city may set its own light; a variant's look can change it (src/look.js).
-const sceneDef = withLook(cityDef, [variant])
+const season = findSeason(resolveSeason(params.get('season'), new Date(), cityDef.lat))
+// The occasion comes first, so its trees and effects take the spots before the
+// season's; in the light it comes last, so its sky wins over the season's.
+const variants = [variant, season].filter(Boolean)
+// A city may set its own light; a look can change it (src/look.js).
+const sceneDef = withLook(cityDef, [season, variant])
 const light = { ...LIGHT, ...sceneDef.light }
 scene.add(new THREE.HemisphereLight(light.sky, light.ground, 1.25))
 const moonLight = new THREE.DirectionalLight(light.key, light.keyIntensity)
@@ -99,7 +105,9 @@ moonLight.shadow.normalBias = 0.05
 moonLight.shadow.radius = 4
 scene.add(moonLight)
 
-const allSettings = [...theme.settings, ...(variant?.settings ?? [])]
+// A season and an occasion can share a setting (the snow of winter and of
+// Christmas), and it shows once.
+const allSettings = [...theme.settings, ...variants.flatMap((v) => v.settings ?? [])].filter((s, i, all) => all.findIndex((x) => x.id === s.id) === i)
 const settings = {}
 for (const s of allSettings) {
   const v = Number(params.get(s.id))
@@ -111,7 +119,7 @@ if (variant) connectShake(shake)
 // Movement is a URL choice while Push puppet is a prototype (docs/superpowers/specs/2026-10-30-movement-research.md).
 const movement = params.get('movement') === 'puppet' ? 'puppet' : 'popup'
 const motion = reducedMotion(window)
-const city = buildCity(sceneDef, scene, -SCREEN_H / 2, { variant, settings, shake: () => shake.energy, movement, reduceMotion: motion.reduce })
+const city = buildCity(sceneDef, scene, -SCREEN_H / 2, { variants, settings, shake: () => shake.energy, movement, reduceMotion: motion.reduce })
 const worldMap = buildWorldMap(scene, CITIES)
 let flight = params.get('view') === 'map' ? 1 : 0
 let flightTarget = params.has('enter') ? 0 : flight
@@ -424,10 +432,24 @@ themePicker.addEventListener('change', () => {
   reloadWithSettings()
 })
 
+// The season follows the date until a season, or none, is chosen.
+const seasonPicker = document.getElementById('season')
+seasonPicker.setAttribute('aria-label', t.season)
+const chosenSeason = params.get('season')
+const seasonChoice = chosenSeason === 'none' || findSeason(chosenSeason) ? chosenSeason : 'auto'
+seasonPicker.add(new Option(t.seasonAuto, 'auto', false, seasonChoice === 'auto'))
+for (const v of SEASONS) seasonPicker.add(new Option(local(v.name, lang), v.id, false, v.id === seasonChoice))
+seasonPicker.add(new Option(t.seasonNone, 'none', false, seasonChoice === 'none'))
+seasonPicker.addEventListener('change', () => {
+  if (seasonPicker.value === 'auto') params.delete('season')
+  else params.set('season', seasonPicker.value)
+  reloadWithSettings()
+})
+
 const variantPicker = document.getElementById('variant')
 variantPicker.setAttribute('aria-label', t.variant)
 variantPicker.add(new Option(t.variantNone, '', false, !variant))
-for (const v of VARIANTS) variantPicker.add(new Option(local(v.name, lang), v.id, false, v.id === variant?.id))
+for (const v of OCCASIONS) variantPicker.add(new Option(local(v.name, lang), v.id, false, v.id === variant?.id))
 variantPicker.addEventListener('change', () => {
   if (variantPicker.value) params.set('variant', variantPicker.value)
   else params.delete('variant')
@@ -457,7 +479,7 @@ for (const li of document.querySelectorAll('#hud-status li')) {
 }
 
 watchUpdates({ t, hud })
-setupHowTo({ t, lang, theme, variant })
+setupHowTo({ t, lang, theme, variants })
 setupScreenSaverSettings({ t })
 setupWallpaperSettings({ t, lang })
 

@@ -4,6 +4,7 @@
 
 export const christmas = {
   id: 'christmas',
+  kind: 'occasion',
   name: { sv: 'Jul', en: 'Christmas' },
   effects: [
     { type: 'stringLights', colors: ['#ffd9a0', '#ffe9c4', '#ffcf87'] },
