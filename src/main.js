@@ -14,6 +14,7 @@ import { buildPost } from './post.js'
 import { allows } from './traits.js'
 import { setOffAxis } from './offaxis.js'
 import { connectLid } from './lid.js'
+import { connectTilt } from './tilt.js'
 import { createTracker } from './tracking.js'
 import { LANGUAGES, pickLang, local } from './lang/index.js'
 import { watchUpdates } from './update.js'
@@ -404,24 +405,43 @@ function recalibrate() {
 }
 
 const lid = connectLid(refreshHud)
+// On a phone, the phone's tilt does what the lid does on a MacBook.
+const tilt = connectTilt((state) => {
+  refreshHud()
+  // A phone has no pointer to move, so the menu fades as soon as the tilt steers.
+  if (!state.connected) return
+  if (hud.contains(document.activeElement)) document.activeElement.blur()
+  clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => hud.classList.add('idle'), IDLE_MS)
+})
+const tiltBtn = document.getElementById('tilt-btn')
+tiltBtn.textContent = t.tiltOn
+tiltBtn.addEventListener('click', () => tilt.enable())
+// The book follows a sensor; the slider, wheel and keys then rest.
+const steered = () => lid.connected || tilt.connected
 window.lidscape.tracker = tracker
 window.lidscape.input = input
 
 function refreshHud() {
-  setStatus('lid', lid.connected ? 'on' : 'off')
+  setStatus('lid', steered() ? 'on' : 'off')
+  document.querySelector('[data-source="lid"] .label').textContent = tilt.available && !lid.connected ? t.tilt : t.lid
+  tiltBtn.hidden = !tilt.available || tilt.connected || lid.connected || (!tilt.needsPermission && !tilt.denied)
+  tiltBtn.disabled = tilt.denied
+  if (tilt.denied) tiltBtn.textContent = t.tiltDenied
   setStatus('face', !input.cameraOn ? 'off' : tracker.state.eye ? 'on' : 'wait')
   setStatus('hand', !input.cameraOn ? 'off' : tracker.state.gesture ? 'on' : 'wait')
-  slider.disabled = lid.connected
-  mapSlider.disabled = lid.connected
+  slider.disabled = steered()
+  mapSlider.disabled = steered()
   if (lid.connected) slider.value = lid.progress ?? slider.value
   if (lid.connected) mapSlider.value = lid.progress ?? mapSlider.value
-  mapLidStatus.textContent = lid.noSensor ? t.hintNoSensor : lid.connected ? t.mapControlsLid : t.mapControlsManual
+  const mapControls = lid.connected ? t.mapControlsLid : tilt.connected ? t.mapControlsTilt : t.mapControlsManual
+  mapLidStatus.textContent = lid.noSensor && !tilt.connected ? t.hintNoSensor : mapControls
   lightsBtn.textContent = input.lightsOn ? t.lightsOff : t.lightsOn
   if (!cameraBtn.disabled && !cameraBtn.dataset.none) cameraBtn.textContent = input.cameraOn ? t.cameraOff : t.cameraOn
   hint.textContent = [
     flightTarget === 1
-      ? lid.connected ? t.mapControlsLid : t.mapControlsManual
-      : lid.noSensor ? t.hintNoSensor : lid.connected ? t.hintLid : t.hintManual,
+      ? mapControls
+      : lid.connected ? t.hintLid : tilt.connected ? t.hintTilt : lid.noSensor ? t.hintNoSensor : t.hintManual,
     flightTarget === 0 && input.cameraOn ? (tracker.state.stalled ? t.cameraStalled : t.hintHand) : '',
     quality === 'low' ? t.hintLowQuality : '',
   ]
@@ -444,7 +464,7 @@ addEventListener('wheel', (e) => {
     setMapZoom(mapZoomTarget * Math.exp(-THREE.MathUtils.clamp(e.deltaY, -120, 120) * 0.0012))
     return
   }
-  if (lid.connected) return
+  if (steered()) return
   input.manual = Math.min(1, Math.max(0, input.manual - e.deltaY * 0.0012))
   slider.value = input.manual
   mapSlider.value = input.manual
@@ -465,7 +485,7 @@ addEventListener('gesturechange', (e) => {
 addEventListener('keydown', (e) => {
   if (e.key === 'l') toggleLights()
   if (e.key === 'c') recalibrate()
-  if (lid.connected) return
+  if (steered()) return
   if (e.key === 'ArrowUp') input.manual = Math.min(1, input.manual + 0.05)
   if (e.key === 'ArrowDown') input.manual = Math.max(0, input.manual - 0.05)
   slider.value = input.manual
@@ -712,8 +732,14 @@ function frame() {
     refreshHud()
   }
 
-  const target = lid.connected && lid.progress != null ? lid.progress : input.manual
+  const target = lid.connected && lid.progress != null ? lid.progress
+    : tilt.connected ? tilt.progress
+    : input.manual
   progress += (target - progress) * k(6)
+  if (tilt.connected) {
+    slider.value = progress
+    mapSlider.value = progress
+  }
   lights += ((input.lightsOn ? 1 : 0) - lights) * k(2.5)
 
   // With the camera on, the head alone moves the view; it rests while calibrating
@@ -721,7 +747,7 @@ function frame() {
   const targetEye = input.cameraOn
     ? headEye() ?? DEFAULT_EYE
     : {
-        x: (input.pointer.x - 0.5) * 18 * (1 - flight * 0.82),
+        x: (tilt.connected ? tilt.side / 2 : input.pointer.x - 0.5) * 18 * (1 - flight * 0.82),
         y: DEFAULT_EYE.y + (0.5 - input.pointer.y) * 10 * (1 - flight * 0.82),
         z: DEFAULT_EYE.z,
       }

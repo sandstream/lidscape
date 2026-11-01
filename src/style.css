@@ -180,7 +180,9 @@ body.map-view #hud { display: none; }
 }
 
 #hud.idle { opacity: 0.15; }
-#hud:hover, #hud:focus-within { opacity: 1; }
+#hud:focus-within { opacity: 1; }
+/* A tap leaves :hover on a touch screen, so only a real pointer wakes the menu by hovering. */
+@media (hover: hover) { #hud:hover { opacity: 1; } }
 
 #hud h1 {
   margin: 0;
