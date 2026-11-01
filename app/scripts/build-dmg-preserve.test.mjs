@@ -34,6 +34,7 @@ TEST_MOUNTPOINT="$(dirname "$HOME")/mountpoint"
     await writeFile(join(app, 'scripts/stage.sh'), `printf '%s' "\${APPLE_SIGNING_IDENTITY-}" > "$HOME/stage-identity"
 printf '%s' "\${CARGO_NET_OFFLINE-}" > "$HOME/stage-offline"
 printf '%s' "\${LIDSCAPE_NOTARIZE_WALLPAPER-}" > "$HOME/stage-notarize-wallpaper"
+printf '%s' "\${PLAYWRIGHT_BROWSERS_PATH-}" > "$HOME/stage-browser-path"
 env | cut -d= -f1 | sort > "$HOME/stage-envnames"
 exit 0
 `)
@@ -144,7 +145,7 @@ printf '%s\\n' "$result"
       APPLE_TEAM_ID: 'fake-team', APPLE_CERTIFICATE: 'fake-cert', APPLE_CERTIFICATE_PASSWORD: 'fake-cert-password',
       API_PRIVATE_KEYS_DIR: 'fake-dir', TAURI_SIGNING_PRIVATE_KEY: 'fake-key',
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: 'fake-password', KEYCHAIN_PASSWORD: 'fake-password',
-      LIDSCAPE_NOTARIZE_WALLPAPER: '1',
+      LIDSCAPE_NOTARIZE_WALLPAPER: '1', PLAYWRIGHT_BROWSERS_PATH: 'fake-private-browser-dir',
     })
     if (scenario === 'adhoc-internal-unsafe') Object.assign(env, { LIDSCAPE_ADHOC_CLEAN: '1', APPLE_SIGNING_IDENTITY: '-' })
     if (scenario === 'adhoc-internal-online') {
@@ -170,6 +171,7 @@ printf '%s\\n' "$result"
       stageIdentity: await readOptional(join(root, 'home/stage-identity')), stageEnv: await readOptional(join(root, 'home/stage-envnames')),
       stageOffline: await readOptional(join(root, 'home/stage-offline')), bunxArgs: await readOptional(join(root, 'home/bunx-args')),
       stageNotarizeWallpaper: await readOptional(join(root, 'home/stage-notarize-wallpaper')),
+      stageBrowserPath: await readOptional(join(root, 'home/stage-browser-path')),
       securityCalled: await readOptional(join(root, 'home/security-called')), notaryCalled: await readOptional(join(root, 'home/notary-called')),
       configRead: await readOptional(join(root, 'home/notarize-config-read')),
       collision: collision && contents[collision.split('/').at(-1)], signTrace: await readOptional(join(root, 'signature-check')) }
@@ -187,6 +189,7 @@ test('ad hoc builds do not use inherited signing or notarization credentials', a
   assert.equal(result.configRead, null)
   assert.equal(result.stageOffline, 'true')
   assert.equal(result.stageNotarizeWallpaper, '')
+  assert.equal(result.stageBrowserPath, 'fake-private-browser-dir')
   assert.match(result.bunxArgs, /^--no-install\n/)
   const names = result.stageEnv.trim().split('\n')
   assert.deepEqual(names.filter(name => name.startsWith('APPLE_')), ['APPLE_SIGNING_IDENTITY'])

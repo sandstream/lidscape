@@ -26,6 +26,7 @@ case "${1-}" in
     [ "${CARGO_HOME+x}" ] && set -- "CARGO_HOME=$CARGO_HOME" "$@"
     [ "${RUSTUP_HOME+x}" ] && set -- "RUSTUP_HOME=$RUSTUP_HOME" "$@"
     [ "${DEVELOPER_DIR+x}" ] && set -- "DEVELOPER_DIR=$DEVELOPER_DIR" "$@"
+    [ "${PLAYWRIGHT_BROWSERS_PATH+x}" ] && set -- "PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH" "$@"
     exec /usr/bin/env -i "PATH=$PATH" "HOME=$HOME" "TMPDIR=${TMPDIR:-/tmp}" \
       "APPLE_SIGNING_IDENTITY=-" "CARGO_NET_OFFLINE=true" "LIDSCAPE_ADHOC_CLEAN=1" "$@"
     ;;
