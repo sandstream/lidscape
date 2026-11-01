@@ -7,6 +7,31 @@
 set -e
 cd "$(dirname "$0")/.."
 
+# Tauri clears its DMG output directory. A private Cargo target keeps existing
+# candidates safe if the build fails. Staging still uses the shared worktree.
+if [ "${CARGO_TARGET_DIR+x}" ]; then
+  echo 'A custom CARGO_TARGET_DIR is not supported for this release build.' >&2
+  exit 1
+fi
+BUILD_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/lidscape-release.XXXXXXXX")
+BUILD_ROOT=$(cd "$BUILD_ROOT" && pwd -P)
+export CARGO_TARGET_DIR="$BUILD_ROOT/target"
+MP=
+WALLPAPER_CHECK=
+PUBLISH_DIR=
+ATTACHED=0
+cleanup() {
+  if [ "$ATTACHED" = 1 ]; then hdiutil detach -quiet "$MP" || true; fi
+  if [ -n "$MP" ]; then rmdir "$MP" 2>/dev/null || true; fi
+  if [ -n "$WALLPAPER_CHECK" ]; then rm -rf "$WALLPAPER_CHECK"; fi
+  if [ -n "$PUBLISH_DIR" ]; then rm -rf "$PUBLISH_DIR"; fi
+  rm -rf "$BUILD_ROOT"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # Nothing secret is in the repo:
 # - the Developer ID certificate lives in the login keychain,
 # - the App Store Connect API key is ~/.private_keys/AuthKey_<KEY_ID>.p8,
@@ -39,8 +64,10 @@ fi
 sh scripts/stage.sh
 sh scripts/check-macros.sh
 VERSION=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' src-tauri/tauri.conf.json | head -1)
-DMG="src-tauri/target/release/bundle/dmg/Lidscape_${VERSION}_aarch64.dmg"
-rm -f "$DMG"
+case "$VERSION" in
+  ''|*[!A-Za-z0-9.+-]*) echo 'Invalid release version.' >&2; exit 1 ;;
+esac
+DMG="$CARGO_TARGET_DIR/release/bundle/dmg/Lidscape_${VERSION}_aarch64.dmg"
 # A broken proc-macro library from the linker fails the first build; clean and retry once.
 bunx tauri build --bundles dmg || { sh scripts/check-macros.sh && bunx tauri build --bundles dmg; }
 test -f "$DMG" || { echo "FAIL: $DMG missing"; exit 1; }
@@ -55,7 +82,7 @@ fi
 MP=$(mktemp -d)
 WALLPAPER_CHECK=$(mktemp -d)
 hdiutil attach -nobrowse -readonly -mountpoint "$MP" "$DMG" >/dev/null
-trap 'hdiutil detach -quiet "$MP"; rm -rf "$WALLPAPER_CHECK"' EXIT
+ATTACHED=1
 APP="$MP/Lidscape.app"
 for b in lidscape lid-bridge; do
   test -x "$APP/Contents/MacOS/$b" || { echo "FAIL: $b missing"; exit 1; }
@@ -87,4 +114,27 @@ if [ -n "$NOTARIZE" ]; then
   xcrun stapler validate "$APP" >/dev/null || { echo "FAIL: appen saknar notariseringsbiljett"; exit 1; }
   xcrun stapler validate "$DMG" >/dev/null || { echo "FAIL: DMG saknar notariseringsbiljett"; exit 1; }
 fi
-echo "OK: $DMG ($(du -h "$DMG" | cut -f1)), $(codesign -dv "$APP" 2>&1 | grep -E '^Authority=' | head -1)"
+AUTHORITY=$(codesign -dv "$APP" 2>&1 | grep -E '^Authority=' | head -1)
+hdiutil detach -quiet "$MP"
+ATTACHED=0
+
+# Copy on the destination volume, then publish with an atomic link that fails
+# if the name already exists. A failed build never replaces an older candidate.
+FINAL_DIR="src-tauri/target/release/bundle/dmg"
+mkdir -p "$FINAL_DIR"
+PUBLISH_DIR=$(mktemp -d "$FINAL_DIR/.lidscape-candidate.XXXXXXXX")
+PUBLISH_FILE="$PUBLISH_DIR/candidate.dmg"
+FINAL_DMG="$FINAL_DIR/Lidscape_${VERSION}_aarch64_${PUBLISH_DIR##*.}.dmg"
+cp "$DMG" "$PUBLISH_FILE"
+cmp -s "$DMG" "$PUBLISH_FILE"
+if [ -n "$NOTARIZE" ]; then
+  codesign --verify --strict "$PUBLISH_FILE"
+  xcrun stapler validate "$PUBLISH_FILE" >/dev/null
+fi
+python3 - "$PUBLISH_FILE" "$FINAL_DMG" <<'PY'
+import os
+import sys
+
+os.link(sys.argv[1], sys.argv[2])
+PY
+echo "OK: $FINAL_DMG ($(du -h "$FINAL_DMG" | cut -f1)), $AUTHORITY"

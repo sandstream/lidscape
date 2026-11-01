@@ -1,0 +1,210 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const scripts = dirname(fileURLToPath(import.meta.url))
+
+async function runRelease(scenario) {
+  const root = await mkdtemp(join(tmpdir(), 'lidscape-release-preserve-test-'))
+  const app = join(root, 'app')
+  const bin = join(root, 'bin')
+  const output = join(app, 'src-tauri/target/release/bundle/dmg')
+  try {
+    for (const dir of [join(app, 'scripts'), output, bin, join(root, 'home'), join(root, 'tmp')]) {
+      await mkdir(dir, { recursive: true })
+    }
+    // Replace only absolute macOS tool paths so the full release script can run
+    // with temporary fixtures and cannot mount an image or contact Apple.
+    const release = (await readFile(join(scripts, 'build-dmg.sh'), 'utf8'))
+      .replace('/usr/bin/ditto', 'ditto')
+      .replace('/usr/libexec/PlistBuddy', 'PlistBuddy')
+    await writeFile(join(app, 'scripts/build-dmg.sh'), release)
+    await writeFile(join(app, 'scripts/stage.sh'), 'exit 0\n')
+    await writeFile(join(app, 'scripts/check-macros.sh'), 'exit 0\n')
+    await writeFile(join(app, 'scripts/check-macos-target.py'), 'pass\n')
+    await writeFile(join(app, 'src-tauri/tauri.conf.json'), '{"version": "0.2.0"}\n')
+    const previous = join(output, 'Lidscape_0.2.0_aarch64.dmg')
+    const sibling = join(output, 'older-candidate.dmg')
+    await writeFile(previous, 'previous candidate')
+    await writeFile(sibling, 'another candidate')
+    if (scenario === 'invalid-published-signature') {
+      const config = join(root, 'home/.config/lidscape')
+      const keys = join(root, 'home/.private_keys')
+      await mkdir(config, { recursive: true })
+      await mkdir(keys, { recursive: true })
+      await writeFile(join(config, 'notarize.env'), 'APPLE_API_KEY=TEST\nAPPLE_API_ISSUER=TEST\n')
+      await writeFile(join(keys, 'AuthKey_TEST.p8'), 'test fixture')
+    }
+    const tools = {
+      security: `#!/bin/sh
+if [ "$TEST_CASE" = invalid-published-signature ]; then
+  echo '1) 000000000000 "Developer ID Application: Test (VDE8E369XE)"'
+fi
+exit 0
+`,
+      bunx: `#!/bin/sh
+printf '%s' "\${CARGO_TARGET_DIR-}" > "$TEST_TARGET"
+output="\${CARGO_TARGET_DIR:-src-tauri/target}/release/bundle/dmg"
+rm -rf "$output"
+mkdir -p "$output"
+printf 'new candidate' > "$output/Lidscape_0.2.0_aarch64.dmg"
+[ "$TEST_CASE" != failed ]
+`,
+      hdiutil: `#!/bin/sh
+if [ "$1" = attach ]; then
+  while [ "$1" != -mountpoint ]; do shift; done
+  mountpoint=$2
+  app="$mountpoint/Lidscape.app/Contents"
+  mkdir -p "$app/MacOS" "$app/Resources/LidscapeScreenSaver.saver/Contents/Resources/web"
+  mkdir -p "$app/Resources/LidscapeScreenSaver.saver/Contents/Resources/Lidscape Sensor.app/Contents/MacOS"
+  mkdir -p "$app/Resources/LidscapeScreenSaver.saver/Contents/MacOS"
+  touch "$app/Resources/LidscapeScreenSaver.saver/Contents/Resources/web/saver.js"
+  touch "$app/Resources/Lidscape Wallpaper.zip"
+  touch "$app/MacOS/lidscape" "$app/MacOS/lid-bridge"
+  chmod +x "$app/MacOS/lidscape" "$app/MacOS/lid-bridge"
+fi
+exit 0
+`,
+      codesign: `#!/bin/sh
+if [ "$TEST_CASE" = invalid ] && [ "$1" = --verify ]; then exit 1; fi
+case "$3" in
+  */candidate.dmg)
+    if [ "$TEST_CASE" = invalid-published-signature ]; then
+      printf reached > "$TEST_SIGN_TRACE"
+      exit 1
+    fi
+    ;;
+esac
+case "$1" in
+  -d) echo com.apple.security.device.camera ;;
+  -dv) echo Authority=AdHoc ;;
+esac
+exit 0
+`,
+      ditto: '#!/bin/sh\nmkdir -p "$4/Lidscape Wallpaper.app"\n',
+      PlistBuddy: '#!/bin/sh\nexit 0\n',
+      xcrun: '#!/bin/sh\nexit 0\n',
+      spctl: '#!/bin/sh\necho "source=Notarized Developer ID"\n',
+      mktemp: `#!/bin/sh
+result=$(/usr/bin/mktemp "$@") || exit $?
+case "$2" in
+  */.lidscape-candidate.*)
+    if [ "$TEST_CASE" = collision ]; then
+      target="$(dirname "$result")/Lidscape_0.2.0_aarch64_\${result##*.}.dmg"
+      printf 'reserved candidate' > "$target"
+      printf '%s' "$target" > "$TEST_COLLISION"
+    fi
+    ;;
+esac
+printf '%s\\n' "$result"
+`,
+    }
+    for (const [name, body] of Object.entries(tools)) {
+      await writeFile(join(bin, name), body)
+      await chmod(join(bin, name), 0o755)
+    }
+    const env = { ...process.env, HOME: join(root, 'home'), TMPDIR: join(root, 'tmp'), PATH: `${bin}:${process.env.PATH}`,
+      TEST_CASE: scenario, TEST_TARGET: join(root, 'target-path'), TEST_COLLISION: join(root, 'collision-path'),
+      TEST_SIGN_TRACE: join(root, 'signature-check') }
+    if (scenario === 'custom-target') env.CARGO_TARGET_DIR = join(root, 'custom-target')
+    else delete env.CARGO_TARGET_DIR
+    for (const key of Object.keys(env)) if (key.startsWith('APPLE_')) delete env[key]
+    const result = spawnSync('sh', ['scripts/build-dmg.sh'], { cwd: app, env, encoding: 'utf8', timeout: 30000 })
+    const readOptional = path => readFile(path, 'utf8').catch(error => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    const files = await readdir(output)
+    const contents = Object.fromEntries(await Promise.all(files.map(async file => [file, await readOptional(join(output, file))])))
+    const collision = await readOptional(join(root, 'collision-path'))
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr, target: await readOptional(join(root, 'target-path')),
+      previous: contents['Lidscape_0.2.0_aarch64.dmg'], sibling: contents['older-candidate.dmg'], files, contents,
+      collision: collision && contents[collision.split('/').at(-1)], signTrace: await readOptional(join(root, 'signature-check')) }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
+test('a failed release preserves all existing candidates', async () => {
+  const result = await runRelease('failed')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+  assert.equal(result.files.length, 2)
+})
+
+test('a successful release adds a new candidate without replacing existing files', async () => {
+  const result = await runRelease('success')
+  assert.equal(result.status, 0, result.stderr || result.stdout)
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+  assert.equal(result.files.length, 3)
+  assert.equal(Object.values(result.contents).filter(value => value === 'new candidate').length, 1)
+  assert.match(result.target, /lidscape-release\./)
+})
+
+test('a validation failure preserves candidates and does not publish a new file', async () => {
+  const result = await runRelease('invalid')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+  assert.equal(result.files.length, 2)
+})
+
+test('a copied signed candidate is verified before publication', async () => {
+  const result = await runRelease('invalid-published-signature')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.signTrace, 'reached')
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+  assert.equal(result.files.length, 2)
+})
+
+test('a caller-provided Cargo target stops before building', async () => {
+  const result = await runRelease('custom-target')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.target, null)
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+  assert.equal(result.files.length, 2)
+})
+
+test('a publication name collision never overwrites the other candidate', async () => {
+  const result = await runRelease('collision')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+  assert.equal(result.collision, 'reserved candidate')
+  assert.equal(Object.values(result.contents).filter(value => value === 'new candidate').length, 0)
+})
+
+test('the macro check repairs only the configured Cargo target', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lidscape-release-macros-test-'))
+  try {
+    const scriptDir = join(root, 'app/scripts')
+    const sourceTarget = join(root, 'app/src-tauri/target/release/deps')
+    const privateTarget = join(root, 'private-target')
+    const privateDeps = join(privateTarget, 'release/deps')
+    const bin = join(root, 'bin')
+    for (const dir of [scriptDir, sourceTarget, privateDeps, bin]) await mkdir(dir, { recursive: true })
+    await writeFile(join(scriptDir, 'check-macros.sh'), await readFile(join(scripts, 'check-macros.sh')))
+    const original = join(sourceTarget, 'libexisting.dylib')
+    const damaged = join(privateDeps, 'libdamaged.dylib')
+    await writeFile(original, 'keep')
+    await writeFile(damaged, 'bad')
+    await writeFile(join(bin, 'python3'), '#!/bin/sh\necho "mis-aligned LINKEDIT string pool" >&2\nexit 1\n')
+    await chmod(join(bin, 'python3'), 0o755)
+    const result = spawnSync('sh', [join(scriptDir, 'check-macros.sh')], {
+      encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CARGO_TARGET_DIR: privateTarget },
+    })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(await readFile(original, 'utf8'), 'keep')
+    await assert.rejects(readFile(damaged), { code: 'ENOENT' })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
