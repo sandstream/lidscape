@@ -23,7 +23,20 @@ async function runRelease(scenario) {
       .replace('/usr/bin/ditto', 'ditto')
       .replace('/usr/libexec/PlistBuddy', 'PlistBuddy')
     await writeFile(join(app, 'scripts/build-dmg.sh'), release)
-    await writeFile(join(app, 'scripts/stage.sh'), 'exit 0\n')
+    await writeFile(join(root, 'home/test-case'), scenario)
+    await writeFile(join(root, 'home/fixture-env'), `TEST_CASE=$(cat "$HOME/test-case")
+TEST_TARGET="$(dirname "$HOME")/target-path"
+TEST_COLLISION="$(dirname "$HOME")/collision-path"
+TEST_SIGN_TRACE="$(dirname "$HOME")/signature-check"
+TEST_DETACH_TRACE="$(dirname "$HOME")/detach-trace"
+TEST_MOUNTPOINT="$(dirname "$HOME")/mountpoint"
+`)
+    await writeFile(join(app, 'scripts/stage.sh'), `printf '%s' "\${APPLE_SIGNING_IDENTITY-}" > "$HOME/stage-identity"
+printf '%s' "\${CARGO_NET_OFFLINE-}" > "$HOME/stage-offline"
+printf '%s' "\${LIDSCAPE_NOTARIZE_WALLPAPER-}" > "$HOME/stage-notarize-wallpaper"
+env | cut -d= -f1 | sort > "$HOME/stage-envnames"
+exit 0
+`)
     await writeFile(join(app, 'scripts/check-macros.sh'), 'exit 0\n')
     await writeFile(join(app, 'scripts/check-macos-target.py'), 'pass\n')
     await writeFile(join(app, 'src-tauri/tauri.conf.json'), '{"version": "0.2.0"}\n')
@@ -31,22 +44,24 @@ async function runRelease(scenario) {
     const sibling = join(output, 'older-candidate.dmg')
     await writeFile(previous, 'previous candidate')
     await writeFile(sibling, 'another candidate')
-    if (scenario === 'invalid-published-signature') {
+    if (scenario === 'invalid-published-signature' || scenario === 'signed-success' || scenario === 'adhoc' || scenario === 'adhoc-from-root') {
       const config = join(root, 'home/.config/lidscape')
       const keys = join(root, 'home/.private_keys')
       await mkdir(config, { recursive: true })
       await mkdir(keys, { recursive: true })
-      await writeFile(join(config, 'notarize.env'), 'APPLE_API_KEY=TEST\nAPPLE_API_ISSUER=TEST\n')
+      await writeFile(join(config, 'notarize.env'), 'touch "$HOME/notarize-config-read"\nAPPLE_API_KEY=TEST\nAPPLE_API_ISSUER=TEST\n')
       await writeFile(join(keys, 'AuthKey_TEST.p8'), 'test fixture')
     }
     const tools = {
       security: `#!/bin/sh
-if [ "$TEST_CASE" = invalid-published-signature ]; then
+touch "$HOME/security-called"
+if [ "$TEST_CASE" = invalid-published-signature ] || [ "$TEST_CASE" = signed-success ]; then
   echo '1) 000000000000 "Developer ID Application: Test (VDE8E369XE)"'
 fi
 exit 0
 `,
       bunx: `#!/bin/sh
+printf '%s\\n' "$@" > "$HOME/bunx-args"
 printf '%s' "\${CARGO_TARGET_DIR-}" > "$TEST_TARGET"
 output="\${CARGO_TARGET_DIR:-src-tauri/target}/release/bundle/dmg"
 rm -rf "$output"
@@ -96,7 +111,7 @@ exit 0
 `,
       ditto: '#!/bin/sh\nmkdir -p "$4/Lidscape Wallpaper.app"\n',
       PlistBuddy: '#!/bin/sh\nexit 0\n',
-      xcrun: '#!/bin/sh\nexit 0\n',
+      xcrun: '#!/bin/sh\n[ "$1" != notarytool ] || touch "$HOME/notary-called"\nexit 0\n',
       spctl: '#!/bin/sh\necho "source=Notarized Developer ID"\n',
       mktemp: `#!/bin/sh
 result=$(/usr/bin/mktemp "$@") || exit $?
@@ -113,17 +128,33 @@ printf '%s\\n' "$result"
 `,
     }
     for (const [name, body] of Object.entries(tools)) {
-      await writeFile(join(bin, name), body)
+      await writeFile(join(bin, name), body.replace('#!/bin/sh\n', '#!/bin/sh\n. "$HOME/fixture-env"\n'))
       await chmod(join(bin, name), 0o755)
     }
     const env = { ...process.env, HOME: join(root, 'home'), TMPDIR: join(root, 'tmp'), PATH: `${bin}:${process.env.PATH}`,
       TEST_CASE: scenario, TEST_TARGET: join(root, 'target-path'), TEST_COLLISION: join(root, 'collision-path'),
       TEST_SIGN_TRACE: join(root, 'signature-check'), TEST_DETACH_TRACE: join(root, 'detach-trace'),
       TEST_MOUNTPOINT: join(root, 'mountpoint') }
-    if (scenario === 'custom-target') env.CARGO_TARGET_DIR = join(root, 'custom-target')
+    if (scenario === 'custom-target' || scenario === 'adhoc-custom-target') env.CARGO_TARGET_DIR = join(root, 'custom-target')
     else delete env.CARGO_TARGET_DIR
     for (const key of Object.keys(env)) if (key.startsWith('APPLE_')) delete env[key]
-    const result = spawnSync('sh', ['scripts/build-dmg.sh'], { cwd: app, env, encoding: 'utf8', timeout: 30000 })
+    if (scenario === 'adhoc' || scenario === 'adhoc-from-root' || scenario === 'adhoc-internal-unsafe') Object.assign(env, {
+      APPLE_SIGNING_IDENTITY: 'unwanted-identity', APPLE_API_KEY: 'fake-key', APPLE_API_ISSUER: 'fake-issuer',
+      APPLE_API_KEY_PATH: 'fake-path', APPLE_ID: 'fake-id', APPLE_PASSWORD: 'fake-password',
+      APPLE_TEAM_ID: 'fake-team', APPLE_CERTIFICATE: 'fake-cert', APPLE_CERTIFICATE_PASSWORD: 'fake-cert-password',
+      API_PRIVATE_KEYS_DIR: 'fake-dir', TAURI_SIGNING_PRIVATE_KEY: 'fake-key',
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: 'fake-password', KEYCHAIN_PASSWORD: 'fake-password',
+      LIDSCAPE_NOTARIZE_WALLPAPER: '1',
+    })
+    if (scenario === 'adhoc-internal-unsafe') Object.assign(env, { LIDSCAPE_ADHOC_CLEAN: '1', APPLE_SIGNING_IDENTITY: '-' })
+    if (scenario === 'adhoc-internal-online') {
+      delete env.CARGO_NET_OFFLINE
+      delete env.LIDSCAPE_NOTARIZE_WALLPAPER
+      Object.assign(env, { LIDSCAPE_ADHOC_CLEAN: '1', APPLE_SIGNING_IDENTITY: '-' })
+    }
+    const args = [scenario === 'adhoc-from-root' ? 'app/scripts/build-dmg.sh' : 'scripts/build-dmg.sh',
+      ...(['adhoc', 'adhoc-from-root', 'adhoc-custom-target'].includes(scenario) ? ['--ad-hoc'] : ['adhoc-internal-unsafe', 'adhoc-internal-online'].includes(scenario) ? ['--ad-hoc-clean'] : [])]
+    const result = spawnSync('sh', args, { cwd: scenario === 'adhoc-from-root' ? root : app, env, encoding: 'utf8', timeout: 30000 })
     const readOptional = path => readFile(path, 'utf8').catch(error => {
       if (error.code === 'ENOENT') return null
       throw error
@@ -136,11 +167,89 @@ printf '%s\\n' "$result"
     return { status: result.status, stdout: result.stdout, stderr: result.stderr, target, privateDmg,
       detachTrace: await readOptional(join(root, 'detach-trace')), mountpoint: await readOptional(join(root, 'mountpoint')),
       previous: contents['Lidscape_0.2.0_aarch64.dmg'], sibling: contents['older-candidate.dmg'], files, contents,
+      stageIdentity: await readOptional(join(root, 'home/stage-identity')), stageEnv: await readOptional(join(root, 'home/stage-envnames')),
+      stageOffline: await readOptional(join(root, 'home/stage-offline')), bunxArgs: await readOptional(join(root, 'home/bunx-args')),
+      stageNotarizeWallpaper: await readOptional(join(root, 'home/stage-notarize-wallpaper')),
+      securityCalled: await readOptional(join(root, 'home/security-called')), notaryCalled: await readOptional(join(root, 'home/notary-called')),
+      configRead: await readOptional(join(root, 'home/notarize-config-read')),
       collision: collision && contents[collision.split('/').at(-1)], signTrace: await readOptional(join(root, 'signature-check')) }
   } finally {
     await rm(root, { recursive: true, force: true })
   }
 }
+
+test('ad hoc builds do not use inherited signing or notarization credentials', async () => {
+  const result = await runRelease('adhoc')
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.stageIdentity, '-')
+  assert.equal(result.securityCalled, null)
+  assert.equal(result.notaryCalled, null)
+  assert.equal(result.configRead, null)
+  assert.equal(result.stageOffline, 'true')
+  assert.equal(result.stageNotarizeWallpaper, '')
+  assert.match(result.bunxArgs, /^--no-install\n/)
+  const names = result.stageEnv.trim().split('\n')
+  assert.deepEqual(names.filter(name => name.startsWith('APPLE_')), ['APPLE_SIGNING_IDENTITY'])
+  assert.ok(!names.includes('API_PRIVATE_KEYS_DIR'))
+  assert.ok(!names.includes('TAURI_SIGNING_PRIVATE_KEY'))
+  assert.ok(!names.includes('TAURI_SIGNING_PRIVATE_KEY_PASSWORD'))
+  assert.ok(!names.includes('KEYCHAIN_PASSWORD'))
+  assert.ok(!names.includes('LIDSCAPE_NOTARIZE_WALLPAPER'))
+  assert.ok(result.files.some(name => /_adhoc_.*\.dmg$/.test(name)))
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+})
+
+test('the internal ad hoc entry point rejects inherited signing credentials', async () => {
+  const result = await runRelease('adhoc-internal-unsafe')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.stageIdentity, null)
+  assert.equal(result.securityCalled, null)
+  assert.equal(result.notaryCalled, null)
+  assert.equal(result.configRead, null)
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+})
+
+test('the internal ad hoc entry point requires Cargo offline mode', async () => {
+  const result = await runRelease('adhoc-internal-online')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.stageIdentity, null)
+  assert.equal(result.securityCalled, null)
+  assert.equal(result.notaryCalled, null)
+})
+
+test('ad hoc builds work when launched from the project root', async () => {
+  const result = await runRelease('adhoc-from-root')
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.stageIdentity, '-')
+  assert.equal(result.securityCalled, null)
+  assert.equal(result.configRead, null)
+  assert.equal(result.notaryCalled, null)
+})
+
+test('ad hoc builds reject a custom Cargo target before any signing lookup', async () => {
+  const result = await runRelease('adhoc-custom-target')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.securityCalled, null)
+  assert.equal(result.stageIdentity, null)
+  assert.equal(result.notaryCalled, null)
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+})
+
+test('the normal release still uses a configured signing identity and notarization', async () => {
+  const result = await runRelease('signed-success')
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stageIdentity, /^Developer ID Application:/)
+  assert.equal(result.securityCalled, '')
+  assert.equal(result.configRead, '')
+  assert.equal(result.notaryCalled, '')
+  assert.equal(result.stageNotarizeWallpaper, '1')
+  assert.ok(result.files.some(name => /^Lidscape_0\.2\.0_aarch64_(?!adhoc_).+\.dmg$/.test(name)))
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+})
 
 test('a failed release preserves all existing candidates', async () => {
   const result = await runRelease('failed')

@@ -17,11 +17,15 @@ cd app
 bun install
 bun run build          # Lidscape.app, signed ad hoc
 sh scripts/build-dmg.sh   # signed with Developer ID and notarized, when the Mac has the keys
+sh scripts/build-dmg.sh --ad-hoc   # local test build, not notarized
 ```
 
 The release script writes a new uniquely named DMG. It does not replace earlier candidates.
 Do not run another build or stage command in the same worktree during a release build.
 The release script rejects a caller-provided `CARGO_TARGET_DIR`.
+The ad hoc mode uses a clean build environment and marks the DMG name with `adhoc`.
+It does not read the release notarization file or select a Developer ID certificate.
+It is not a filesystem or network sandbox. Do not distribute ad hoc builds.
 
 On first start the app checks the Mac: without WebGL 2 it says so, a slow Mac
 gets lower quality, and a Mac without a lid sensor or camera is told plainly.
