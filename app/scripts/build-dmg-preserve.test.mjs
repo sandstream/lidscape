@@ -55,9 +55,16 @@ printf 'new candidate' > "$output/Lidscape_0.2.0_aarch64.dmg"
 [ "$TEST_CASE" != failed ]
 `,
       hdiutil: `#!/bin/sh
+if [ "$1" = detach ] && { [ "$TEST_CASE" = detach-fails ] || [ "$TEST_CASE" = detach-once ]; }; then
+  previous=0
+  [ ! -f "$TEST_DETACH_TRACE" ] || previous=1
+  printf 'detach\n' >> "$TEST_DETACH_TRACE"
+  if [ "$TEST_CASE" = detach-fails ] || [ "$previous" = 0 ]; then exit 1; fi
+fi
 if [ "$1" = attach ]; then
   while [ "$1" != -mountpoint ]; do shift; done
   mountpoint=$2
+  printf '%s' "$mountpoint" > "$TEST_MOUNTPOINT"
   app="$mountpoint/Lidscape.app/Contents"
   mkdir -p "$app/MacOS" "$app/Resources/LidscapeScreenSaver.saver/Contents/Resources/web"
   mkdir -p "$app/Resources/LidscapeScreenSaver.saver/Contents/Resources/Lidscape Sensor.app/Contents/MacOS"
@@ -109,7 +116,8 @@ printf '%s\\n' "$result"
     }
     const env = { ...process.env, HOME: join(root, 'home'), TMPDIR: join(root, 'tmp'), PATH: `${bin}:${process.env.PATH}`,
       TEST_CASE: scenario, TEST_TARGET: join(root, 'target-path'), TEST_COLLISION: join(root, 'collision-path'),
-      TEST_SIGN_TRACE: join(root, 'signature-check') }
+      TEST_SIGN_TRACE: join(root, 'signature-check'), TEST_DETACH_TRACE: join(root, 'detach-trace'),
+      TEST_MOUNTPOINT: join(root, 'mountpoint') }
     if (scenario === 'custom-target') env.CARGO_TARGET_DIR = join(root, 'custom-target')
     else delete env.CARGO_TARGET_DIR
     for (const key of Object.keys(env)) if (key.startsWith('APPLE_')) delete env[key]
@@ -121,7 +129,10 @@ printf '%s\\n' "$result"
     const files = await readdir(output)
     const contents = Object.fromEntries(await Promise.all(files.map(async file => [file, await readOptional(join(output, file))])))
     const collision = await readOptional(join(root, 'collision-path'))
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr, target: await readOptional(join(root, 'target-path')),
+    const target = await readOptional(join(root, 'target-path'))
+    const privateDmg = target && await readOptional(join(target, 'release/bundle/dmg/Lidscape_0.2.0_aarch64.dmg'))
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr, target, privateDmg,
+      detachTrace: await readOptional(join(root, 'detach-trace')), mountpoint: await readOptional(join(root, 'mountpoint')),
       previous: contents['Lidscape_0.2.0_aarch64.dmg'], sibling: contents['older-candidate.dmg'], files, contents,
       collision: collision && contents[collision.split('/').at(-1)], signTrace: await readOptional(join(root, 'signature-check')) }
   } finally {
@@ -150,6 +161,29 @@ test('a successful release adds a new candidate without replacing existing files
 test('a validation failure preserves candidates and does not publish a new file', async () => {
   const result = await runRelease('invalid')
   assert.notEqual(result.status, 0)
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+  assert.equal(result.files.length, 2)
+})
+
+test('a failed detach preserves the mounted image and reports its build directory', async () => {
+  const result = await runRelease('detach-fails')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.detachTrace, 'detach\ndetach\n')
+  assert.equal(result.privateDmg, 'new candidate')
+  assert.ok(result.stderr.includes(dirname(result.target)))
+  assert.ok(result.stderr.includes(result.mountpoint))
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+  assert.equal(result.files.length, 2)
+})
+
+test('a successful detach retry permits private build cleanup', async () => {
+  const result = await runRelease('detach-once')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.detachTrace, 'detach\ndetach\n')
+  assert.equal(result.privateDmg, null)
+  assert.equal(result.stderr.includes('The build remains at'), false)
   assert.equal(result.previous, 'previous candidate')
   assert.equal(result.sibling, 'another candidate')
   assert.equal(result.files.length, 2)

@@ -21,11 +21,15 @@ WALLPAPER_CHECK=
 PUBLISH_DIR=
 ATTACHED=0
 cleanup() {
-  if [ "$ATTACHED" = 1 ]; then hdiutil detach -quiet "$MP" || true; fi
-  if [ -n "$MP" ]; then rmdir "$MP" 2>/dev/null || true; fi
+  if [ "$ATTACHED" = 1 ] && hdiutil detach -quiet "$MP"; then ATTACHED=0; fi
+  if [ "$ATTACHED" = 0 ] && [ -n "$MP" ]; then rmdir "$MP" 2>/dev/null || true; fi
   if [ -n "$WALLPAPER_CHECK" ]; then rm -rf "$WALLPAPER_CHECK"; fi
   if [ -n "$PUBLISH_DIR" ]; then rm -rf "$PUBLISH_DIR"; fi
-  rm -rf "$BUILD_ROOT"
+  if [ "$ATTACHED" = 1 ]; then
+    printf 'Could not detach %s. The build remains at %s.\n' "$MP" "$BUILD_ROOT" >&2
+  else
+    rm -rf "$BUILD_ROOT"
+  fi
 }
 trap cleanup EXIT
 trap 'exit 129' HUP
