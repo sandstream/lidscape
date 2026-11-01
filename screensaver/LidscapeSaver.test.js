@@ -76,6 +76,40 @@ test('posters are wide enough to cover ultrawide screens', async () => {
   if (Number(poster[1]) / Number(poster[2]) < 21 / 9) throw new Error('Posters must be at least 21:9')
 })
 
+test('a stop that arrives before the start keeps the screen saver stopped', {
+  skip: process.platform !== 'darwin' && 'The screen saver requires macOS',
+  timeout: 60000,
+}, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'lidscape-saver-early-stop-test-'))
+  try {
+    const original = await readFile(fileURLToPath(new URL('./LidscapeSaver.swift', import.meta.url)), 'utf8')
+    const source = original.replaceAll('DistributedNotificationCenter.default()', 'NotificationCenter.default')
+    if (source === original) throw new Error('The stop notification seam was not found')
+    // macOS can post willstop between creating the view and calling startAnimation().
+    const testSource = `${source}
+extension LidscapeSaverView {
+    var startedForTest: Bool { animationActive }
+}
+let view = LidscapeSaverView(frame: NSRect(x: 0, y: 0, width: 640, height: 480), isPreview: false)!
+NotificationCenter.default.post(name: Notification.Name("com.apple.screensaver.willstop"), object: nil)
+view.startAnimation()
+precondition(!view.startedForTest, "A stopped screen saver must not start")
+NotificationCenter.default.post(name: Notification.Name("com.apple.screensaver.didstart"), object: nil)
+view.startAnimation()
+precondition(view.startedForTest, "The next screen saver start must run")
+view.stopAnimation()
+`
+    const file = join(dir, 'early.swift')
+    const executable = join(dir, 'early')
+    await writeFile(file, testSource)
+    execFileSync('xcrun', ['swiftc', '-framework', 'AppKit', '-framework', 'ScreenSaver',
+      '-framework', 'WebKit', file, '-o', executable], { stdio: 'pipe' })
+    execFileSync(executable, [], { stdio: 'pipe' })
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('the sensor helper can be launched again after a failed startup', {
   skip: process.platform !== 'darwin' && 'The screen saver requires macOS',
   timeout: 60000,

@@ -131,7 +131,8 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     private var sensorActive = false
     private var sensorHelperURL: URL?
     private var lastLidAngle: Int?
-    private var stopObserver: NSObjectProtocol?
+    private var stopObservers: [NSObjectProtocol] = []
+    private var stopRequested = false
     private var settingsSheet: NSWindow?
     private var cityChoice: NSPopUpButton?
     private var themeChoice: NSPopUpButton?
@@ -214,6 +215,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
         wantsLayer = true
         layer?.backgroundColor = NSColor(red: 0.043, green: 0.086, blue: 0.133, alpha: 1).cgColor
         refreshPoster()
+        if !isPreview { observeScreenSaverStop() }
     }
 
     required init?(coder: NSCoder) {
@@ -229,6 +231,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     }
 
     override func startAnimation() {
+        guard !stopRequested else { return }
         super.startAnimation()
         animationActive = true
         refreshPoster()
@@ -239,7 +242,6 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
             fallbackTimer = timer
         }
         saverLog.debug("start preview=\(self.isPreview) size=\(self.bounds.width)x\(self.bounds.height)")
-        if !isPreview { observeScreenSaverStop() }
         if let fallbackView {
             fallbackView.removeFromSuperview()
             addSubview(fallbackView, positioned: .above, relativeTo: webView)
@@ -350,20 +352,29 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
 
     /// macOS 27 posts willstop but does not call stopAnimation() when the user ends the
     /// screen saver. Without this, each start leaves one more sensor connection open.
+    /// willstop can also arrive before startAnimation(), so the view listens from init
+    /// and stays stopped until the next didstart.
     func observeScreenSaverStop() {
-        guard stopObserver == nil else { return }
-        stopObserver = DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("com.apple.screensaver.willstop"), object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stopAnimation() }
-        }
+        guard stopObservers.isEmpty else { return }
+        let center = DistributedNotificationCenter.default()
+        stopObservers = [
+            center.addObserver(forName: Notification.Name("com.apple.screensaver.willstop"), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.stopRequested = true
+                    self?.stopAnimation()
+                }
+            },
+            center.addObserver(forName: Notification.Name("com.apple.screensaver.didstart"), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.stopRequested = false }
+            },
+        ]
+    }
+
+    deinit {
+        stopObservers.forEach { DistributedNotificationCenter.default().removeObserver($0) }
     }
 
     override func stopAnimation() {
-        if let stopObserver {
-            DistributedNotificationCenter.default().removeObserver(stopObserver)
-            self.stopObserver = nil
-        }
         animationActive = false
         fallbackTimer?.invalidate()
         fallbackTimer = nil
