@@ -19,13 +19,13 @@ export CARGO_TARGET_DIR="$BUILD_ROOT/target"
 MP=
 WALLPAPER_CHECK=
 PUBLISH_DIR=
-ATTACHED=0
+MOUNT_MAY_EXIST=0
 cleanup() {
-  if [ "$ATTACHED" = 1 ] && hdiutil detach -quiet "$MP"; then ATTACHED=0; fi
-  if [ "$ATTACHED" = 0 ] && [ -n "$MP" ]; then rmdir "$MP" 2>/dev/null || true; fi
+  if [ "$MOUNT_MAY_EXIST" = 1 ] && hdiutil detach -quiet "$MP"; then MOUNT_MAY_EXIST=0; fi
+  if [ "$MOUNT_MAY_EXIST" = 0 ] && [ -n "$MP" ]; then rmdir "$MP" 2>/dev/null || true; fi
   if [ -n "$WALLPAPER_CHECK" ]; then rm -rf "$WALLPAPER_CHECK"; fi
   if [ -n "$PUBLISH_DIR" ]; then rm -rf "$PUBLISH_DIR"; fi
-  if [ "$ATTACHED" = 1 ]; then
+  if [ "$MOUNT_MAY_EXIST" = 1 ]; then
     printf 'Could not detach %s. The build remains at %s.\n' "$MP" "$BUILD_ROOT" >&2
   else
     rm -rf "$BUILD_ROOT"
@@ -85,8 +85,10 @@ fi
 
 MP=$(mktemp -d)
 WALLPAPER_CHECK=$(mktemp -d)
+# Set this before attach: a signal can arrive after mounting but before the
+# command returns. If detach cannot confirm cleanup, preserve the image.
+MOUNT_MAY_EXIST=1
 hdiutil attach -nobrowse -readonly -mountpoint "$MP" "$DMG" >/dev/null
-ATTACHED=1
 APP="$MP/Lidscape.app"
 for b in lidscape lid-bridge; do
   test -x "$APP/Contents/MacOS/$b" || { echo "FAIL: $b missing"; exit 1; }
@@ -120,7 +122,7 @@ if [ -n "$NOTARIZE" ]; then
 fi
 AUTHORITY=$(codesign -dv "$APP" 2>&1 | grep -E '^Authority=' | head -1)
 hdiutil detach -quiet "$MP"
-ATTACHED=0
+MOUNT_MAY_EXIST=0
 
 # Copy on the destination volume, then publish with an atomic link that fails
 # if the name already exists. A failed build never replaces an older candidate.

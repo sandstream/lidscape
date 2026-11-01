@@ -55,11 +55,11 @@ printf 'new candidate' > "$output/Lidscape_0.2.0_aarch64.dmg"
 [ "$TEST_CASE" != failed ]
 `,
       hdiutil: `#!/bin/sh
-if [ "$1" = detach ] && { [ "$TEST_CASE" = detach-fails ] || [ "$TEST_CASE" = detach-once ]; }; then
+if [ "$1" = detach ] && { [ "$TEST_CASE" = detach-fails ] || [ "$TEST_CASE" = detach-once ] || [ "$TEST_CASE" = attach-interrupt ] || [ "$TEST_CASE" = attach-fails ]; }; then
   previous=0
   [ ! -f "$TEST_DETACH_TRACE" ] || previous=1
   printf 'detach\n' >> "$TEST_DETACH_TRACE"
-  if [ "$TEST_CASE" = detach-fails ] || [ "$previous" = 0 ]; then exit 1; fi
+  if [ "$TEST_CASE" = detach-fails ] || [ "$TEST_CASE" = attach-interrupt ] || [ "$TEST_CASE" = attach-fails ] || [ "$previous" = 0 ]; then exit 1; fi
 fi
 if [ "$1" = attach ]; then
   while [ "$1" != -mountpoint ]; do shift; done
@@ -73,6 +73,8 @@ if [ "$1" = attach ]; then
   touch "$app/Resources/Lidscape Wallpaper.zip"
   touch "$app/MacOS/lidscape" "$app/MacOS/lid-bridge"
   chmod +x "$app/MacOS/lidscape" "$app/MacOS/lid-bridge"
+  if [ "$TEST_CASE" = attach-interrupt ] || [ "$TEST_CASE" = attach-interrupt-detached ]; then kill -TERM "$PPID"; fi
+  if [ "$TEST_CASE" = attach-fails ]; then exit 1; fi
 fi
 exit 0
 `,
@@ -176,6 +178,33 @@ test('a failed detach preserves the mounted image and reports its build director
   assert.equal(result.previous, 'previous candidate')
   assert.equal(result.sibling, 'another candidate')
   assert.equal(result.files.length, 2)
+})
+
+test('an interrupted attach preserves its image when mount state is uncertain', async () => {
+  const result = await runRelease('attach-interrupt')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.privateDmg, 'new candidate')
+  assert.match(result.stderr, /Could not detach/)
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+})
+
+test('an interrupted attach cleans up after a confirmed detach', async () => {
+  const result = await runRelease('attach-interrupt-detached')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.privateDmg, null)
+  assert.doesNotMatch(result.stderr, /Could not detach/)
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
+})
+
+test('an unsuccessful attach preserves its image if detach also fails', async () => {
+  const result = await runRelease('attach-fails')
+  assert.notEqual(result.status, 0)
+  assert.equal(result.privateDmg, 'new candidate')
+  assert.match(result.stderr, /Could not detach/)
+  assert.equal(result.previous, 'previous candidate')
+  assert.equal(result.sibling, 'another candidate')
 })
 
 test('a successful detach retry permits private build cleanup', async () => {
