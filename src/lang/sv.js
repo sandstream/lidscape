@@ -94,6 +94,8 @@ export const sv = {
     tilt: 'Lutning',
     tiltOn: 'Styr med telefonen',
     tiltDenied: 'Telefonen gav inte tillgång till lutningen',
+    menu: 'Meny',
+    menuClose: 'Stäng menyn',
     hintHand: 'Öppen hand tänder, knuten hand släcker.',
     hintNoSensor: 'Den här Macen har ingen locksensor som Lidscape kan läsa. Scrolla eller dra i reglaget.',
     linkError: 'Länken kunde inte öppnas i webbläsaren.',

@@ -408,8 +408,9 @@ const lid = connectLid(refreshHud)
 // On a phone, the phone's tilt does what the lid does on a MacBook.
 const tilt = connectTilt((state) => {
   refreshHud()
-  // A phone has no pointer to move, so the menu fades as soon as the tilt steers.
+  // A phone has no pointer to move, so the menu closes as soon as the tilt steers.
   if (!state.connected) return
+  setMenu(false)
   if (hud.contains(document.activeElement)) document.activeElement.blur()
   clearTimeout(idleTimer)
   idleTimer = setTimeout(() => hud.classList.add('idle'), IDLE_MS)
@@ -417,6 +418,18 @@ const tilt = connectTilt((state) => {
 const tiltBtn = document.getElementById('tilt-btn')
 tiltBtn.textContent = t.tiltOn
 tiltBtn.addEventListener('click', () => tilt.enable())
+// On a phone the menus fold into one button. The menu starts open only when
+// iOS needs a tap to let the tilt steer.
+const menuBtn = document.getElementById('menu-btn')
+const compact = matchMedia('(pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 600px)')
+function setMenu(open) {
+  document.body.classList.toggle('menu-open', open)
+  menuBtn.setAttribute('aria-expanded', String(open))
+  menuBtn.setAttribute('aria-label', open ? t.menuClose : t.menu)
+}
+menuBtn.addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')))
+canvas.addEventListener('pointerdown', () => { if (compact.matches) setMenu(false) })
+setMenu(compact.matches && tilt.needsPermission)
 // The book follows a sensor; the slider, wheel and keys then rest.
 const steered = () => lid.connected || tilt.connected
 window.lidscape.tracker = tracker

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { chromium } from '@playwright/test'
+import { chromium, devices } from '@playwright/test'
 import { useLocalModules } from './browser.test-support.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -164,6 +164,46 @@ test('a setting change shows the last frame and menu until the new scene draws',
     await Promise.all([page.waitForURL(/theme=monet/), page.locator('#theme').selectOption('monet')])
     await page.waitForFunction(() => window.lidscape?.progress)
     assert.equal(await page.evaluate(() => window.__stillAtStart), true)
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser?.close()
+    server.kill()
+  }
+})
+
+test('on a phone the menus fold into one button and the tilt steers the book', { timeout: 120000 }, async () => {
+  const server = spawn('python3', ['tools/serve.py', '5189'], { cwd: root, stdio: 'ignore' })
+  let browser
+  try {
+    await waitForServer()
+    browser = await chromium.launch({ headless: true, args: ['--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader'] })
+    const context = await browser.newContext({ ...devices['iPhone 15 Pro Max'] })
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.addInitScript(() => {
+      try { localStorage.setItem('lidscape.howto', JSON.stringify(['paper'])) } catch {}
+      window.WebSocket = class { constructor() {} close() {} }
+      window.DeviceOrientationEvent.requestPermission = async () => 'granted'
+    })
+    await useLocalModules(page)
+    await page.goto(`${url}?city=stockholm&quality=low&lang=sv`, { waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => window.lidscape?.progress)
+    // iOS needs a tap for the tilt, so the menu starts open with that button.
+    assert.equal(await page.locator('#hud').isVisible(), true)
+    await page.locator('#tilt-btn').tap()
+    await page.evaluate(() => dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 60, gamma: 0 })))
+    await page.waitForFunction(() => window.lidscape.progress() > 0.95)
+    assert.equal(await page.locator('#hud').isVisible(), false)
+    await page.locator('#menu-btn').tap()
+    assert.equal(await page.locator('#hud').isVisible(), true)
+    await page.touchscreen.tap(300, 200)
+    assert.equal(await page.locator('#hud').isVisible(), false)
+    await page.locator('#map-toggle').tap()
+    await page.waitForFunction(() => document.body.classList.contains('map-view'))
+    assert.equal(await page.locator('#map-info').isVisible(), false)
+    await page.locator('#menu-btn').tap()
+    assert.equal(await page.locator('#map-info').isVisible(), true)
     assert.deepEqual(errors, [])
   } finally {
     await browser?.close()

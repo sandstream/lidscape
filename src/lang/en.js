@@ -94,6 +94,8 @@ export const en = {
     tilt: 'Tilt',
     tiltOn: 'Steer with the phone',
     tiltDenied: 'The phone did not allow access to its tilt',
+    menu: 'Menu',
+    menuClose: 'Close menu',
     hintHand: 'An open hand turns the lights on, a fist turns them off.',
     hintNoSensor: 'This Mac has no lid sensor that Lidscape can read. Scroll or drag the slider.',
     linkError: 'The link could not open in the browser.',
