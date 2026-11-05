@@ -255,8 +255,23 @@ function enterCity(id) {
     return
   }
   flightTarget = 0
+  followView()
   refreshMapUi()
   refreshHud()
+}
+
+// The world map is moved by fingers, the mouse and the lid only. The camera
+// stops there and starts again back in the city; the tilt rests meanwhile.
+let cameraPaused = false
+function followView() {
+  if (flightTarget === 1 && input.cameraOn) {
+    tracker.stop()
+    input.cameraOn = false
+    cameraPaused = true
+  } else if (flightTarget === 0 && cameraPaused) {
+    cameraPaused = false
+    startCamera()
+  }
 }
 
 mapToggle.addEventListener('click', () => {
@@ -269,6 +284,7 @@ mapToggle.addEventListener('click', () => {
     setMapZoom(1)
     setMapUrl(true)
   }
+  followView()
   refreshMapUi()
   refreshHud()
 })
@@ -464,6 +480,10 @@ function refreshHud() {
   setStatus('hand', !input.cameraOn ? (cameraStarting ? 'wait' : 'off') : tracker.state.gesture ? 'on' : 'wait')
   slider.disabled = steered()
   mapSlider.disabled = steered()
+  // With the tilt the map book stays open, so its fold slider has nothing to do.
+  const mapFold = !tilt.connected || lid.connected
+  mapSlider.hidden = !mapFold
+  document.getElementById('map-progress-label').hidden = !mapFold
   if (lid.connected) slider.value = lid.progress ?? slider.value
   if (lid.connected) mapSlider.value = lid.progress ?? mapSlider.value
   const mapControls = lid.connected ? t.mapControlsLid : tilt.connected ? t.mapControlsTilt : t.mapControlsManual
@@ -766,7 +786,10 @@ navigator.mediaDevices
   .catch(() => {})
 
 try {
-  if (sessionStorage.getItem(CAMERA_ON_ITEM)) startCamera()
+  if (sessionStorage.getItem(CAMERA_ON_ITEM)) {
+    if (flightTarget === 1) cameraPaused = true
+    else startCamera()
+  }
 } catch {}
 
 refreshHud()
@@ -836,13 +859,19 @@ function frame() {
 
   // With the camera on, the head alone moves the view; it rests while calibrating
   // or when the face is lost. Without it, the pointer stands in for the head.
-  const targetEye = input.cameraOn
+  const sourceEye = input.cameraOn
     ? headEye() ?? DEFAULT_EYE
     : {
-        x: (tilt.connected ? tilt.side / 2 : input.pointer.x - 0.5) * 18 * (1 - flight * 0.82),
-        y: DEFAULT_EYE.y + (0.5 - input.pointer.y) * 10 * (1 - flight * 0.82),
+        x: (tilt.connected ? tilt.side / 2 : input.pointer.x - 0.5) * 18,
+        y: DEFAULT_EYE.y + (0.5 - input.pointer.y) * 10,
         z: DEFAULT_EYE.z,
       }
+  // In the world map the eye rests in front of the map.
+  const targetEye = {
+    x: DEFAULT_EYE.x + (sourceEye.x - DEFAULT_EYE.x) * (1 - flight),
+    y: DEFAULT_EYE.y + (sourceEye.y - DEFAULT_EYE.y) * (1 - flight),
+    z: DEFAULT_EYE.z + (sourceEye.z - DEFAULT_EYE.z) * (1 - flight),
+  }
   eye.x += (targetEye.x - eye.x) * k(8)
   eye.y += (targetEye.y - eye.y) * k(8)
   eye.z += (targetEye.z - eye.z) * k(8)

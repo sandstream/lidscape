@@ -217,7 +217,9 @@ test('on a phone the menus fold into one button and the tilt steers the book', {
     assert.equal(await page.locator('#map-info').isVisible(), false)
     await page.locator('#menu-btn').tap()
     assert.equal(await page.locator('#map-info').isVisible(), true)
-    // In the map the tilt holds the book open, even with the phone flat.
+    // In the map only fingers move the map: the fold slider is gone and the
+    // tilt holds the book open, even with the phone flat.
+    assert.equal(await page.locator('#map-progress').isVisible(), false)
     await page.evaluate(() => dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 0, gamma: 0 })))
     await page.waitForTimeout(500)
     assert.ok(await page.evaluate(() => window.lidscape.progress()) > 0.95)
