@@ -88,5 +88,7 @@ test('without a permission step the sensor starts at once', () => withWindow(
     assert.equal(tilt.connected, true)
     tilt.disconnect()
     assert.equal(listeners.deviceorientation, undefined)
+    assert.equal(tilt.connected, false)
+    assert.equal(tilt.stopped, true)
   },
 ))

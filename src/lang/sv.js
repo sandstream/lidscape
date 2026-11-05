@@ -94,6 +94,7 @@ export const sv = {
     hintTilt: 'Lyft telefonen för att öppna boken. Luta den åt sidan för att se runt hörnen.',
     tilt: 'Lutning',
     tiltOn: 'Styr med telefonen',
+    tiltOff: 'Sluta styra med telefonen',
     tiltDenied: 'Telefonen gav inte tillgång till lutningen',
     menu: 'Meny',
     menuClose: 'Stäng menyn',

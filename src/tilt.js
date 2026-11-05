@@ -44,6 +44,8 @@ export function connectTilt(onChange) {
     available: Boolean(Orientation) && touch,
     needsPermission: typeof Orientation?.requestPermission === 'function',
     denied: false,
+    // The reader turned the tilt off; the menu then offers to turn it on.
+    stopped: false,
     connected: false,
     progress: null,
     side: 0,
@@ -68,6 +70,7 @@ export function connectTilt(onChange) {
 
   state.enable = async () => {
     if (!state.available) return state
+    state.stopped = false
     if (state.needsPermission) {
       try {
         state.denied = (await Orientation.requestPermission()) !== 'granted'
@@ -87,6 +90,12 @@ export function connectTilt(onChange) {
   state.disconnect = () => {
     listening = false
     removeEventListener('deviceorientation', onOrientation)
+    const was = state.connected
+    state.stopped = true
+    state.connected = false
+    state.progress = null
+    state.side = 0
+    if (was) onChange(state)
   }
 
   if (state.available && !state.needsPermission) listen()

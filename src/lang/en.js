@@ -94,6 +94,7 @@ export const en = {
     hintTilt: 'Lift the phone to open the book. Tip it to the side to look around corners.',
     tilt: 'Tilt',
     tiltOn: 'Steer with the phone',
+    tiltOff: 'Stop steering with the phone',
     tiltDenied: 'The phone did not allow access to its tilt',
     menu: 'Menu',
     menuClose: 'Close menu',

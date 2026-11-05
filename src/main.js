@@ -436,8 +436,7 @@ const tilt = connectTilt((state) => {
   idleTimer = setTimeout(() => hud.classList.add('idle'), IDLE_MS)
 })
 const tiltBtn = document.getElementById('tilt-btn')
-tiltBtn.textContent = t.tiltOn
-tiltBtn.addEventListener('click', () => tilt.enable())
+tiltBtn.addEventListener('click', () => (tilt.connected ? tilt.disconnect() : tilt.enable()))
 // On a phone the menus fold into one button. The menu starts open only when
 // iOS needs a tap to let the tilt steer.
 const menuBtn = document.getElementById('menu-btn')
@@ -458,9 +457,9 @@ window.lidscape.input = input
 function refreshHud() {
   setStatus('lid', steered() ? 'on' : 'off')
   document.querySelector('[data-source="lid"] .label').textContent = tilt.available && !lid.connected ? t.tilt : t.lid
-  tiltBtn.hidden = !tilt.available || tilt.connected || lid.connected || (!tilt.needsPermission && !tilt.denied)
+  tiltBtn.hidden = !tilt.available || lid.connected || (!tilt.connected && !tilt.needsPermission && !tilt.denied && !tilt.stopped)
   tiltBtn.disabled = tilt.denied
-  if (tilt.denied) tiltBtn.textContent = t.tiltDenied
+  tiltBtn.textContent = tilt.connected ? t.tiltOff : tilt.denied ? t.tiltDenied : t.tiltOn
   setStatus('face', !input.cameraOn ? (cameraStarting ? 'wait' : 'off') : tracker.state.eye ? 'on' : 'wait')
   setStatus('hand', !input.cameraOn ? (cameraStarting ? 'wait' : 'off') : tracker.state.gesture ? 'on' : 'wait')
   slider.disabled = steered()
