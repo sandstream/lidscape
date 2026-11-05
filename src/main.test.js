@@ -207,6 +207,23 @@ test('on a phone the menus fold into one button and the tilt steers the book', {
     assert.equal(await page.locator('#map-info').isVisible(), false)
     await page.locator('#menu-btn').tap()
     assert.equal(await page.locator('#map-info').isVisible(), true)
+    // In the map the tilt holds the book open, even with the phone flat.
+    await page.evaluate(() => dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 0, gamma: 0 })))
+    await page.waitForTimeout(500)
+    assert.ok(await page.evaluate(() => window.lidscape.progress()) > 0.95)
+    // Two fingers spreading apart zoom the map in.
+    await page.touchscreen.tap(300, 200)
+    await page.waitForFunction(() => window.lidscape.worldMap.root.scale.x > 0.99, null, { timeout: 20000 })
+    const touch = await context.newCDPSession(page)
+    const points = (d) => [{ x: 215 - d, y: 400, id: 0 }, { x: 215 + d, y: 400, id: 1 }]
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(20) })
+    for (let d = 25; d <= 60; d += 5) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(d) })
+      await page.waitForTimeout(40)
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForFunction(() => window.lidscape.worldMap.root.scale.x > 2.5, null, { timeout: 10000 })
+      .catch(async (error) => { throw new Error(`${error.message}; zoom ${await page.locator('#map-zoom-level').textContent()}`) })
     assert.deepEqual(errors, [])
   } finally {
     await browser?.close()

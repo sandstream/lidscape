@@ -194,19 +194,37 @@ document.getElementById('map-zoom-reset').setAttribute('aria-label', t.mapZoomRe
 
 function clampMapPan() {
   const depth = (DEFAULT_EYE.z - mapHome.z) / DEFAULT_EYE.z
-  const maxX = Math.max(0, (MAP_WIDTH * mapZoomTarget - screenW * depth) / 2)
-  const maxY = Math.max(0, (MAP_HEIGHT * Math.cos(worldMap.root.rotation.x) * mapZoomTarget - SCREEN_H * depth) / 2)
+  // Zoomed in, the map may move until a point halfway to its edge reaches the
+  // middle, also where the map is smaller than the screen, as on a phone.
+  const limit = (size, view) => Math.max(0, (size * mapZoomTarget - view) / 2, size * (mapZoomTarget - 1) / 2)
+  const maxX = limit(MAP_WIDTH, screenW * depth)
+  const maxY = limit(MAP_HEIGHT * Math.cos(worldMap.root.rotation.x), SCREEN_H * depth)
   mapPan.x = THREE.MathUtils.clamp(mapPan.x, -maxX, maxX)
   mapPan.y = THREE.MathUtils.clamp(mapPan.y, -maxY, maxY)
 }
 
+const MAP_ZOOM_MAX = 6
 function setMapZoom(value) {
-  mapZoomTarget = THREE.MathUtils.clamp(value, 1, 3)
+  mapZoomTarget = THREE.MathUtils.clamp(value, 1, MAP_ZOOM_MAX)
   clampMapPan()
   mapZoomLevel.textContent = `${Math.round(mapZoomTarget * 100)} %`
   document.getElementById('map-zoom-out').disabled = mapZoomTarget <= 1
-  document.getElementById('map-zoom-in').disabled = mapZoomTarget >= 3
+  document.getElementById('map-zoom-in').disabled = mapZoomTarget >= MAP_ZOOM_MAX
   document.getElementById('map-zoom-reset').disabled = mapZoomTarget <= 1 && mapPan.x === 0 && mapPan.y === 0
+}
+
+// Zoom so the map point under the screen point stays where it is, as when you
+// pinch toward Stockholm.
+function zoomMapAt(value, clientX, clientY) {
+  const before = mapZoomTarget
+  setMapZoom(value)
+  const depth = (DEFAULT_EYE.z - mapHome.z) / DEFAULT_EYE.z
+  const x = (clientX / innerWidth - 0.5) * screenW * depth
+  const y = (0.5 - clientY / innerHeight) * SCREEN_H * depth
+  const ratio = mapZoomTarget / before
+  mapPan.x = x - (x - mapPan.x) * ratio
+  mapPan.y = y - (y - mapPan.y) * ratio
+  setMapZoom(mapZoomTarget)
 }
 
 document.getElementById('map-zoom-in').addEventListener('click', () => setMapZoom(mapZoomTarget + 0.5))
@@ -373,6 +391,8 @@ const input = {
 }
 slider.value = input.manual
 mapSlider.value = input.manual
+// True while the camera opens and the models load; the status dots then wait.
+let cameraStarting = false
 
 const tracker = createTracker({ screenHeight: () => SCREEN_H })
 let lastGestureAt = 0
@@ -441,8 +461,8 @@ function refreshHud() {
   tiltBtn.hidden = !tilt.available || tilt.connected || lid.connected || (!tilt.needsPermission && !tilt.denied)
   tiltBtn.disabled = tilt.denied
   if (tilt.denied) tiltBtn.textContent = t.tiltDenied
-  setStatus('face', !input.cameraOn ? 'off' : tracker.state.eye ? 'on' : 'wait')
-  setStatus('hand', !input.cameraOn ? 'off' : tracker.state.gesture ? 'on' : 'wait')
+  setStatus('face', !input.cameraOn ? (cameraStarting ? 'wait' : 'off') : tracker.state.eye ? 'on' : 'wait')
+  setStatus('hand', !input.cameraOn ? (cameraStarting ? 'wait' : 'off') : tracker.state.gesture ? 'on' : 'wait')
   slider.disabled = steered()
   mapSlider.disabled = steered()
   if (lid.connected) slider.value = lid.progress ?? slider.value
@@ -474,7 +494,7 @@ mapSlider.addEventListener('input', () => {
 addEventListener('wheel', (e) => {
   if (flightTarget === 1 && flight > 0.98) {
     e.preventDefault()
-    setMapZoom(mapZoomTarget * Math.exp(-THREE.MathUtils.clamp(e.deltaY, -120, 120) * 0.0012))
+    zoomMapAt(mapZoomTarget * Math.exp(-THREE.MathUtils.clamp(e.deltaY, -120, 120) * 0.0012), e.clientX, e.clientY)
     return
   }
   if (steered()) return
@@ -492,7 +512,9 @@ addEventListener('gesturestart', (e) => {
 addEventListener('gesturechange', (e) => {
   if (flightTarget !== 1 || flight < 0.98) return
   e.preventDefault()
-  setMapZoom(gestureStartZoom * e.scale)
+  // On a touch screen the pointer pinch below zooms; this is the Mac trackpad.
+  if (mapTouches.size > 1) return
+  zoomMapAt(gestureStartZoom * e.scale, e.clientX ?? innerWidth / 2, e.clientY ?? innerHeight / 2)
 })
 
 addEventListener('keydown', (e) => {
@@ -513,9 +535,16 @@ let focus = settings[theme.post?.tiltShift?.setting] ?? 0.3
 const labelRay = new THREE.Raycaster()
 let shownLabel = null
 let mapHit = null
+// A finger leaves the pointer where it tapped. The tilt keeps moving the view,
+// so a tap picks its landmark once instead of again on every frame.
+let touchLabel = false
+let labelPicked = false
 function updateLabel() {
+  if (touchLabel && labelPicked) return
   let found = null
   mapHit = null
+  // The pick holds once the view could pick: the map is in, or the book is open.
+  labelPicked = flight > 0.98 || (flight < 0.02 && progress > 0.85)
   if (pointerInside && flight > 0.98) {
     labelRay.setFromCamera(pointerNdc, camera)
     mapHit = worldMap.pick(labelRay)
@@ -552,17 +581,47 @@ function showCapital(hit) {
     mapNearby.append(button)
   }
 }
-document.addEventListener('pointerleave', () => (pointerInside = false))
+// A lifted finger leaves at once; its landmark name stays until the next tap.
+document.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') pointerInside = false })
 
 let idleTimer
 let mapDrag = null
 let suppressMapClickUntil = 0
+// Two fingers on the map pinch to zoom toward the point between them.
+const mapTouches = new Map()
+let pinch = null
+function pinchSpan() {
+  const [a, b] = [...mapTouches.values()]
+  return { distance: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+}
 canvas.addEventListener('pointerdown', (e) => {
   if (flightTarget !== 1 || flight < 0.98 || e.button !== 0) return
-  mapDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, distance: 0, moved: false }
   canvas.setPointerCapture(e.pointerId)
+  if (e.pointerType === 'touch') mapTouches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (mapTouches.size === 2) {
+    mapDrag = null
+    pinch = pinchSpan()
+    return
+  }
+  mapDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, distance: 0, moved: false }
 })
+function endMapTouch(e) {
+  mapTouches.delete(e.pointerId)
+  if (!pinch || mapTouches.size > 1) return
+  pinch = null
+  suppressMapClickUntil = performance.now() + 300
+}
 addEventListener('pointermove', (e) => {
+  if (pinch && mapTouches.has(e.pointerId)) {
+    mapTouches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const span = pinchSpan()
+    const depth = (DEFAULT_EYE.z - mapHome.z) / DEFAULT_EYE.z
+    mapPan.x += ((span.x - pinch.x) / innerWidth) * screenW * depth
+    mapPan.y -= ((span.y - pinch.y) / innerHeight) * SCREEN_H * depth
+    if (pinch.distance > 0) zoomMapAt(mapZoomTarget * span.distance / pinch.distance, span.x, span.y)
+    pinch = span
+    return
+  }
   if (mapDrag?.id === e.pointerId) {
     const dx = e.clientX - mapDrag.x
     const dy = e.clientY - mapDrag.y
@@ -577,21 +636,37 @@ addEventListener('pointermove', (e) => {
       setMapZoom(mapZoomTarget)
     }
   }
+  trackPointer(e)
+})
+// A finger that taps without moving sends no pointermove, so a press places
+// the pointer too.
+addEventListener('pointerdown', trackPointer)
+function trackPointer(e) {
   pointerInside = !hud.contains(e.target) && !mapToggle.contains(e.target) && !mapInfo.contains(e.target)
+  touchLabel = e.pointerType === 'touch'
+  labelPicked = false
   pointerNdc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1)
   label.style.transform = `translate(${Math.min(e.clientX + 14, innerWidth - label.offsetWidth - 8)}px, ${e.clientY + 16}px)`
-  input.pointer.x = e.clientX / innerWidth
-  input.pointer.y = e.clientY / innerHeight
+  // A mouse stands in for the head. A finger only points, so the view holds
+  // still under it.
+  if (e.pointerType !== 'touch') {
+    input.pointer.x = e.clientX / innerWidth
+    input.pointer.y = e.clientY / innerHeight
+  }
   hud.classList.remove('idle')
   clearTimeout(idleTimer)
   idleTimer = setTimeout(() => hud.classList.add('idle'), IDLE_MS)
-})
+}
 canvas.addEventListener('pointerup', (e) => {
+  endMapTouch(e)
   if (mapDrag?.id !== e.pointerId) return
   if (mapDrag.moved) suppressMapClickUntil = performance.now() + 300
   mapDrag = null
 })
-canvas.addEventListener('pointercancel', () => { mapDrag = null })
+canvas.addEventListener('pointercancel', (e) => {
+  endMapTouch(e)
+  mapDrag = null
+})
 canvas.addEventListener('click', (e) => {
   if (performance.now() < suppressMapClickUntil) return
   if (flight < 0.99 || flightTarget !== 1) return
@@ -641,8 +716,10 @@ function rememberCamera(on) {
 async function startCamera() {
   cameraBtn.disabled = true
   cameraBtn.textContent = t.cameraLoading
+  cameraStarting = true
+  refreshHud()
   try {
-    await tracker.start(savedCamera())
+    await tracker.start(savedCamera(), () => { cameraBtn.textContent = t.cameraModels })
     recalibrate()
     input.cameraOn = true
     rememberCamera(true)
@@ -651,6 +728,7 @@ async function startCamera() {
     hint.textContent = `${t.cameraError}: ${err.message}`
     tracker.stop()
   } finally {
+    cameraStarting = false
     cameraBtn.disabled = false
     await fillCameraPicker().catch(() => {})
     refreshHud()
@@ -666,6 +744,8 @@ cameraPicker.addEventListener('change', () => {
   startCamera()
 })
 
+// A pointer resting on the button starts the model download a moment early.
+cameraBtn.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !input.cameraOn) tracker.preload() })
 cameraBtn.addEventListener('click', () => {
   if (!input.cameraOn) return startCamera()
   tracker.stop()
@@ -746,7 +826,7 @@ function frame() {
   }
 
   const target = lid.connected && lid.progress != null ? lid.progress
-    : tilt.connected ? tilt.progress
+    : tilt.connected ? (flightTarget === 1 ? 1 : tilt.progress)
     : input.manual
   progress += (target - progress) * k(6)
   if (tilt.connected) {
