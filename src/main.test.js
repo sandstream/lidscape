@@ -195,8 +195,11 @@ test('on a phone the menus fold into one button and the tilt steers the book', {
     await page.evaluate(() => dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 60, gamma: 0 })))
     await page.waitForFunction(() => window.lidscape.progress() > 0.95)
     assert.equal(await page.locator('#hud').isVisible(), false)
+    // The menu fades after four idle seconds on a computer; on a phone it opens solid.
+    await page.waitForFunction(() => document.getElementById('hud').classList.contains('idle'), null, { timeout: 10000 })
     await page.locator('#menu-btn').tap()
     assert.equal(await page.locator('#hud').isVisible(), true)
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('hud')).opacity), '1')
     await page.touchscreen.tap(300, 200)
     assert.equal(await page.locator('#hud').isVisible(), false)
     await page.locator('#map-toggle').tap()

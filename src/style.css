@@ -277,6 +277,8 @@ body.menu-open #menu-btn .menu-icon-close { display: inline; }
     -webkit-backdrop-filter: blur(14px);
   }
   body:not(.menu-open) #hud, body:not(.menu-open) #map-info { display: none; }
+  /* The menu closes instead of fading, so an opened menu is always solid. */
+  #hud.idle { opacity: 1; }
   #hud, #map-info { bottom: 72px; max-height: calc(100vh - 140px); overflow-y: auto; }
   #map-info { top: auto; left: 16px; }
 }
