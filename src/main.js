@@ -98,7 +98,27 @@ let flight = params.get('view') === 'map' ? 1 : 0
 let flightTarget = params.has('enter') ? 0 : flight
 const cityHome = city.root.position.clone()
 const mapHome = worldMap.root.position.clone()
-const smallBook = new THREE.Vector3(0, 0, -50)
+const MAP_TILT = worldMap.root.rotation.x
+// The flight between the city and the world map zooms through the city's small
+// card on the map: the city shrinks into it, and grows out of it again. The
+// card is MARKER_WIDTH wide; the skyline is about SKYLINE_WIDTH wide.
+const flightMarker = worldMap.cityMarkers.get(cityDef.id)
+const MARKER_WIDTH = 1.68
+const SKYLINE_WIDTH = 36
+const flightParts = {
+  position: new THREE.Vector3(),
+  quaternion: new THREE.Quaternion(),
+  scale: new THREE.Vector3(),
+  anchor: new THREE.Vector3(),
+  point: new THREE.Vector3(),
+  still: new THREE.Quaternion(),
+  home: new THREE.Matrix4().makeTranslation(cityHome.x, cityHome.y, cityHome.z),
+  turn: new THREE.Matrix4(),
+  shrink: new THREE.Matrix4(),
+  zoom: new THREE.Matrix4(),
+  city: new THREE.Matrix4(),
+  map: new THREE.Matrix4(),
+}
 let mapZoom = 1
 let mapZoomTarget = 1
 const mapPan = { x: 0, y: 0 }
@@ -106,7 +126,7 @@ city.root.visible = flight < 1
 worldMap.root.visible = flight > 0
 
 // For the console and for tests: window.lidscape.scene and friends.
-window.lidscape = { scene, camera, renderer, worldMap }
+window.lidscape = { scene, camera, renderer, city, worldMap }
 
 const composer = new EffectComposer(renderer)
 composer.addPass(new RenderPass(scene, camera))
@@ -198,7 +218,7 @@ function clampMapPan() {
   // middle, also where the map is smaller than the screen, as on a phone.
   const limit = (size, view) => Math.max(0, (size * mapZoomTarget - view) / 2, size * (mapZoomTarget - 1) / 2)
   const maxX = limit(MAP_WIDTH, screenW * depth)
-  const maxY = limit(MAP_HEIGHT * Math.cos(worldMap.root.rotation.x), SCREEN_H * depth)
+  const maxY = limit(MAP_HEIGHT * Math.cos(MAP_TILT), SCREEN_H * depth)
   mapPan.x = THREE.MathUtils.clamp(mapPan.x, -maxX, maxX)
   mapPan.y = THREE.MathUtils.clamp(mapPan.y, -maxY, maxY)
 }
@@ -836,6 +856,58 @@ function measureQuality(rawMs) {
 window.lidscape.quality = () => quality
 
 let lastFrameAt = performance.now()
+// Places the city and the map for the current flight. At flight 1 the map lies
+// where the reader left it, and the city is a tiny copy that stands as its own
+// small card on the map. Toward 0 the view zooms into that card: the map page
+// turns flat and becomes the city's ground, and the city rises from the card's
+// angle to upright, as a pop-up book does.
+function placeFlight() {
+  const p = flightParts
+  const map = worldMap.root
+  map.rotation.set(MAP_TILT, 0, 0)
+  map.position.set(mapHome.x + mapPan.x, mapHome.y + mapPan.y, mapHome.z)
+  map.scale.setScalar(mapZoom)
+  worldMap.update(progress, lights)
+  map.updateMatrixWorld(true)
+  const page = flightMarker.group.matrixWorld
+  const local = MARKER_WIDTH / SKYLINE_WIDTH
+  const inPage = (angle, out) => out.copy(page)
+    .multiply(p.turn.makeRotationX(angle))
+    .multiply(p.shrink.makeScale(local, local, local))
+  // The zoom that puts the upright city in the card at home.
+  p.zoom.copy(p.home).multiply(inPage(Math.PI / 2, p.city).invert())
+  p.zoom.decompose(p.position, p.quaternion, p.scale)
+  const full = p.scale.x
+  p.anchor.setFromMatrixPosition(page)
+
+  // Scale grows evenly in steps of zoom. The card's point leaves home late, so
+  // the city first shrinks where it stands and then goes to its place on the map.
+  const toCity = 1 - flight * flight * (3 - 2 * flight)
+  const size = Math.pow(full, toCity)
+  const along = 1 - ((full - size) / (full - 1)) ** 2
+  // The map turns flat early on the way in, so the city stays upright while
+  // it is large and only tips into the card's angle once it is small.
+  p.quaternion.slerpQuaternions(p.still, p.quaternion, THREE.MathUtils.smoothstep(toCity, 0, 0.65))
+  p.position.copy(p.anchor).lerp(cityHome, along)
+  p.position.sub(p.point.copy(p.anchor).applyQuaternion(p.quaternion).multiplyScalar(size))
+  p.zoom.compose(p.position, p.quaternion, p.scale.setScalar(size))
+
+  const angle = THREE.MathUtils.lerp(flightMarker.pivot.rotation.x, Math.PI / 2, toCity)
+  p.city.copy(p.zoom).multiply(inPage(angle, p.map))
+  p.city.decompose(city.root.position, city.root.quaternion, city.root.scale)
+  p.map.copy(p.zoom).multiply(map.matrix)
+  p.map.decompose(map.position, map.quaternion, map.scale)
+
+  // The city's sky, ground and water go first; the map page then takes over as
+  // the ground under the shrinking city.
+  const mapShows = THREE.MathUtils.smoothstep(flight, 0.1, 0.35)
+  worldMap.setOpacity(mapShows)
+  map.visible = mapShows > 0
+  city.root.visible = flight < 1
+  flightMarker.group.visible = flight === 1
+  city.setFlightProgress(THREE.MathUtils.smoothstep(flight, 0.02, 0.2))
+}
+
 function frame() {
   const now = performance.now()
   measureQuality(now - lastFrameAt)
@@ -893,23 +965,10 @@ function frame() {
     }
   }
   if (document.body.classList.contains('map-view') !== (flight >= 0.5)) refreshMapUi()
-  const cityPart = Math.min(1, flight * 2)
-  const mapPart = Math.max(0, flight * 2 - 1)
-  const cityMove = cityPart * cityPart * (3 - 2 * cityPart)
-  const mapMove = mapPart * mapPart * (3 - 2 * mapPart)
-  city.root.position.copy(cityHome).lerp(smallBook, cityMove)
-  city.root.scale.setScalar(1 - cityMove * 0.978)
-  city.root.visible = flight < 0.5
   mapZoom += (mapZoomTarget - mapZoom) * k(10)
-  worldMap.root.position.copy(smallBook).lerp(mapHome, mapMove)
-  worldMap.root.position.x += mapPan.x * mapMove
-  worldMap.root.position.y += mapPan.y * mapMove
-  worldMap.root.scale.setScalar((0.04 + mapMove * 0.96) * mapZoom)
-  worldMap.root.visible = flight >= 0.5
+  placeFlight()
   city.setReflections(flight === 0 && quality !== 'low')
-  city.setFlightProgress(cityMove)
   if (city.root.visible) city.update(progress, lights, time)
-  worldMap.update(progress, lights)
   // Tilt-shift focus follows the pointer's height over the scene, so the sharp
   // band sits where you look; elsewhere the setting holds it. Gaze from the
   // webcam is too rough for this, the pointer is not.

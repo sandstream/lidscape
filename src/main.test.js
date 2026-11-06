@@ -225,7 +225,7 @@ test('on a phone the menus fold into one button and the tilt steers the book', {
     assert.ok(await page.evaluate(() => window.lidscape.progress()) > 0.95)
     // Two fingers spreading apart zoom the map in.
     await page.touchscreen.tap(300, 200)
-    await page.waitForFunction(() => window.lidscape.worldMap.root.scale.x > 0.99, null, { timeout: 20000 })
+    await page.waitForFunction(() => window.lidscape.flight() === 1, null, { timeout: 20000 })
     const touch = await context.newCDPSession(page)
     const points = (d) => [{ x: 215 - d, y: 400, id: 0 }, { x: 215 + d, y: 400, id: 1 }]
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(20) })
@@ -240,17 +240,28 @@ test('on a phone the menus fold into one button and the tilt steers the book', {
     // the book over only once the city is back.
     await page.evaluate(() => dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 30, gamma: 0 })))
     await page.locator('#map-toggle').tap()
-    const lowest = await page.evaluate(() => new Promise((resolve) => {
-      let min = 1
+    const { lowest, smallest, cardShown } = await page.evaluate(() => new Promise((resolve) => {
+      const { city, worldMap } = window.lidscape
+      const card = worldMap.cityMarkers.get('stockholm').group
+      let lowest = 1
+      let smallest = 1
+      let cardShown = false
       const watch = () => {
-        if (window.lidscape.flight() < 0.5) return resolve(min)
-        min = Math.min(min, window.lidscape.progress())
+        if (window.lidscape.flight() < 0.5) return resolve({ lowest, smallest, cardShown })
+        lowest = Math.min(lowest, window.lidscape.progress())
+        if (city.root.visible) smallest = Math.min(smallest, city.root.scale.x)
+        cardShown ||= card.visible && city.root.visible
         requestAnimationFrame(watch)
       }
       watch()
     }))
     assert.ok(lowest > 0.95, `the map folded to ${lowest} on the way back`)
+    // The city grows out of its own small card on the map, which gives way to it.
+    // The pinch left the map zoomed in, so the card is larger than at 100 %.
+    assert.ok(smallest < 0.25, `the city started at ${smallest} of its size`)
+    assert.equal(cardShown, false)
     await page.waitForFunction(() => window.lidscape.flight() === 0, null, { timeout: 20000 })
+    assert.ok(Math.abs(await page.evaluate(() => window.lidscape.city.root.scale.x) - 1) < 1e-6)
     await page.waitForFunction(() => Math.abs(window.lidscape.progress() - 1 / 3) < 0.05)
     assert.deepEqual(errors, [])
   } finally {
