@@ -236,6 +236,22 @@ test('on a phone the menus fold into one button and the tilt steers the book', {
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await page.waitForFunction(() => window.lidscape.worldMap.root.scale.x > 2.5, null, { timeout: 10000 })
       .catch(async (error) => { throw new Error(`${error.message}; zoom ${await page.locator('#map-zoom-level').textContent()}`) })
+    // Back to the city the map stays open while it shows, and the tilt takes
+    // the book over only once the city is back.
+    await page.evaluate(() => dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 30, gamma: 0 })))
+    await page.locator('#map-toggle').tap()
+    const lowest = await page.evaluate(() => new Promise((resolve) => {
+      let min = 1
+      const watch = () => {
+        if (window.lidscape.flight() < 0.5) return resolve(min)
+        min = Math.min(min, window.lidscape.progress())
+        requestAnimationFrame(watch)
+      }
+      watch()
+    }))
+    assert.ok(lowest > 0.95, `the map folded to ${lowest} on the way back`)
+    await page.waitForFunction(() => window.lidscape.flight() === 0, null, { timeout: 20000 })
+    await page.waitForFunction(() => Math.abs(window.lidscape.progress() - 1 / 3) < 0.05)
     assert.deepEqual(errors, [])
   } finally {
     await browser?.close()

@@ -268,10 +268,14 @@ function followView() {
     tracker.stop()
     input.cameraOn = false
     cameraPaused = true
-  } else if (flightTarget === 0 && cameraPaused) {
-    cameraPaused = false
-    startCamera()
   }
+}
+// The camera starts again when the flight back to the city has landed, so its
+// start does not stall the flight.
+function resumeCamera() {
+  if (!cameraPaused || flightTarget !== 0 || flight !== 0) return
+  cameraPaused = false
+  startCamera()
 }
 
 mapToggle.addEventListener('click', () => {
@@ -787,7 +791,7 @@ navigator.mediaDevices
 
 try {
   if (sessionStorage.getItem(CAMERA_ON_ITEM)) {
-    if (flightTarget === 1) cameraPaused = true
+    if (flight !== 0) cameraPaused = true
     else startCamera()
   }
 } catch {}
@@ -799,6 +803,7 @@ refreshHud()
 const eye = { ...DEFAULT_EYE }
 let progress = input.manual
 window.lidscape.progress = () => progress
+window.lidscape.flight = () => flight
 let lights = input.lightsOn ? 1 : 0
 const clock = new THREE.Clock()
 let hudTick = 0
@@ -848,7 +853,7 @@ function frame() {
   }
 
   const target = lid.connected && lid.progress != null ? lid.progress
-    : tilt.connected ? (flightTarget === 1 ? 1 : tilt.progress)
+    : tilt.connected ? (flightTarget === 1 || flight >= 0.5 ? 1 : tilt.progress)
     : input.manual
   progress += (target - progress) * k(6)
   if (tilt.connected) {
@@ -858,11 +863,13 @@ function frame() {
   lights += ((input.lightsOn ? 1 : 0) - lights) * k(2.5)
 
   // With the camera on, the head alone moves the view; it rests while calibrating
-  // or when the face is lost. Without it, the pointer stands in for the head.
+  // or when the face is lost. The tilt then only opens and closes the book.
+  // Without the camera, the pointer or the sideways tilt stands in for the head.
+  const cameraSteers = input.cameraOn || cameraStarting || cameraPaused
   const sourceEye = input.cameraOn
     ? headEye() ?? DEFAULT_EYE
     : {
-        x: (tilt.connected ? tilt.side / 2 : input.pointer.x - 0.5) * 18,
+        x: (tilt.connected ? (cameraSteers ? 0 : tilt.side / 2) : input.pointer.x - 0.5) * 18,
         y: DEFAULT_EYE.y + (0.5 - input.pointer.y) * 10,
         z: DEFAULT_EYE.z,
       }
@@ -880,7 +887,10 @@ function frame() {
   if (flight !== flightTarget) {
     const step = dt / 2.6
     flight = Math.abs(flightTarget - flight) <= step ? flightTarget : flight + Math.sign(flightTarget - flight) * step
-    if (flight === 0) setMapUrl(false)
+    if (flight === 0) {
+      setMapUrl(false)
+      resumeCamera()
+    }
   }
   if (document.body.classList.contains('map-view') !== (flight >= 0.5)) refreshMapUi()
   const cityPart = Math.min(1, flight * 2)
