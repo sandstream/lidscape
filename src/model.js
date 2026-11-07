@@ -133,7 +133,34 @@ export function buildModel(model, paper) {
   root.rotation.y = model.turn ?? 0
   root.scale.setScalar(model.scale ?? 1)
   const parts = []
-  model.parts.forEach((part) => {
+  // In steps, part i of n starts at i/n of STEP_END and needs `span` to land.
+  let span = steps ? model.span ?? STEP_SPAN : SPAN
+  let start = steps ? STEP_END - span : START
+
+  // One part: a group that goes home from `from` (in its parent's space).
+  // label is the step number to show, or null for none.
+  function addPart(parent, group, def, label, unit = 1) {
+    const built = { def, group, home: group.position.clone(), turned: group.rotation.clone() }
+    parts.push(built)
+    if (steps) {
+      // The guide runs from the part's centre at home out to where it hangs.
+      // The group has no parent yet, so its box is in its parent's space.
+      const centre = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3())
+      const guide = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(...(def.from ?? [0, 0, 0]))]),
+        guideMaterial(unit)
+      )
+      guide.computeLineDistances()
+      guide.position.copy(centre)
+      parent.add(guide)
+      const number = label === null ? null : stepNumber(label, unit)
+      if (number) parent.add(number)
+      Object.assign(built, { centre, guide, number, unit })
+    }
+    parent.add(group)
+  }
+
+  ;(model.parts ?? []).forEach((part, i, all) => {
     const group = new THREE.Group()
     for (const piece of part.pieces) {
       const mesh = new THREE.Mesh(PIECES[piece.kind](piece), paper(piece.tint))
@@ -144,64 +171,116 @@ export function buildModel(model, paper) {
       mesh.receiveShadow = true
       group.add(mesh)
     }
-    const built = { def: part, group }
-    parts.push(built)
-    if (steps) {
-      // Steps follow the order of the parts unless a part sets its own delay.
-      built.def = { ...part, delay: part.delay ?? (model.parts.length > 1 ? (parts.length - 1) / (model.parts.length - 1) : 0) }
-      // The guide runs from the part's centre at home out to where it hangs.
-      // The group has no parent yet, so its box is in model space.
-      const centre = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3())
-      const guide = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(...(part.from ?? [0, 0, 0]))]),
-        guideMaterial()
-      )
-      guide.computeLineDistances()
-      guide.position.copy(centre)
-      root.add(guide)
-      const number = stepNumber(parts.length)
-      root.add(number)
-      Object.assign(built, { centre, guide, number })
-    }
-    root.add(group)
+    // Steps follow the order of the parts unless a part sets its own delay.
+    const def = steps ? { ...part, delay: part.delay ?? (all.length > 1 ? i / (all.length - 1) : 0) } : part
+    addPart(root, group, def, steps ? i + 1 : null)
   })
 
-  // In steps, part i of n starts at i/n of STEP_END and needs STEP_SPAN to land.
-  const span = steps ? STEP_SPAN : SPAN
-  const start = steps ? STEP_END - STEP_SPAN : START
+  // An LDraw model: every brick is its own part, in the order of the file,
+  // and comes in along its own stud direction, as in building instructions.
+  const ready = model.ldraw ? loadLDraw(model, root, addPart).then((count) => {
+    if (count) {
+      span = model.span ?? Math.max(0.012, 2.5 / count)
+      start = STEP_END - span
+    }
+    return count
+  }) : Promise.resolve(0)
+
   // A part that waits hangs in view once the book is this far open.
   const hover = HOVER
 
   function update(progress) {
-    for (const { def, group, centre, guide, number } of parts) {
+    for (const { def, group, home, turned, centre, guide, number, unit = 1 } of parts) {
       const away = 1 - ease(clamp01((progress - (def.delay ?? 0) * start) / span))
       const [fx, fy, fz] = def.from ?? [0, 0, 0]
       const [sx, sy, sz] = def.spin ?? [0, 0, 0]
-      group.position.set(fx * away, fy * away, fz * away)
-      group.rotation.set(sx * away, sy * away, sz * away)
+      group.position.set(home.x + fx * away, home.y + fy * away, home.z + fz * away)
+      group.rotation.set(turned.x + sx * away, turned.y + sy * away, turned.z + sz * away)
       group.visible = steps ? progress > hover : away < 0.999
       if (guide) {
         guide.scale.setScalar(Math.max(away, 1e-4))
         guide.visible = group.visible && away > 0.02
-        number.position.set(centre.x + fx * away, centre.y + fy * away + 1.4, centre.z + fz * away)
-        number.visible = group.visible && away > 0.35
+      }
+      if (number) {
+        number.position.set(centre.x + fx * away, centre.y + fy * away + 1.4 * unit * (def.upSign ?? 1), centre.z + fz * away)
+        // A step's number shows while its parts are on their way in.
+        number.visible = group.visible && (def.numberWhileMoving ? away > 0.02 && away < 0.98 : away > 0.35)
       }
     }
   }
 
-  return { root, parts, update }
+  return { root, parts, update, ready }
 }
 
-let sharedGuide = null
-function guideMaterial() {
-  sharedGuide ??= new THREE.LineDashedMaterial({ color: '#f1ead8', dashSize: 0.35, gapSize: 0.25, transparent: true, opacity: 0.75 })
-  return sharedGuide
+// LDraw units: 20 to a stud. y points down.
+const LDU = STUD / 20
+
+async function loadLDraw(model, root, addPart) {
+  const { LDrawLoader } = await import('three/addons/loaders/LDrawLoader.js')
+  const loader = new LDrawLoader()
+  loader.smoothNormals = true
+  let group
+  try {
+    const response = await fetch(model.ldraw)
+    if (!response.ok) throw new Error(`${response.status}`)
+    const text = await response.text()
+    group = await new Promise((resolve) => loader.parse(text, resolve))
+  } catch (error) {
+    console.warn(`LDraw model ${model.ldraw} did not load`, error)
+    return 0
+  }
+  // The bricks' own parts, in file order. A sub-model is opened up.
+  const bricks = []
+  const collect = (node) => {
+    for (const child of [...node.children]) {
+      if (!child.isGroup) continue
+      if (child.userData.type === 'Part' || child.userData.type === 'Unofficial_Part' || child.userData.type === 'Shortcut') bricks.push(child)
+      else collect(child)
+    }
+  }
+  collect(group)
+  // Bring every brick into the model's own space, so each one moves on its own.
+  group.updateMatrixWorld(true)
+  const space = new THREE.Group()
+  space.scale.setScalar(LDU * (model.ldrawScale ?? 1))
+  // LDraw's y points down: turn the model over, then about y as asked.
+  space.rotation.set(Math.PI, model.ldrawTurn ?? 0, 0)
+  if (model.ldrawAt) space.position.set(...model.ldrawAt)
+  root.add(space)
+  const up = new THREE.Vector3()
+  const lastStep = new Map()
+  const steps = Math.max(1, group.userData.numBuildingSteps ?? 1)
+  bricks.forEach((brick, i) => {
+    brick.matrixWorld.decompose(brick.position, brick.quaternion, brick.scale)
+    brick.removeFromParent()
+    for (const node of [brick]) node.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true } })
+    // A brick's studs point along its own -y. It comes in from there. A part
+    // out at the side, as a wheel, comes in along the axle instead.
+    up.set(0, -1, 0).applyQuaternion(brick.quaternion).normalize()
+    const centre = new THREE.Box3().setFromObject(brick).getCenter(new THREE.Vector3())
+    if (Math.abs(centre.x) > (model.sideFrom ?? 56)) up.set(Math.sign(centre.x), 0, 0)
+    const step = brick.userData.buildingStep ?? 0
+    const inStep = lastStep.has(step) ? lastStep.get(step) + 1 : 0
+    lastStep.set(step, inStep)
+    // Later steps hang higher, so the waiting parts stand in layers as in an
+    // exploded drawing.
+    const distance = (model.lift ?? 60) + (model.lift ?? 60) * 3 * (step / steps) + inStep * 4
+    const def = { from: up.clone().multiplyScalar(distance).toArray(), delay: bricks.length > 1 ? i / (bricks.length - 1) : 0, upSign: -1, numberWhileMoving: true }
+    addPart(space, brick, def, inStep === 0 ? step + 1 : null, 1 / LDU)
+  })
+  return bricks.length
+}
+
+const guides = new Map()
+function guideMaterial(unit = 1) {
+  if (!guides.has(unit)) guides.set(unit, new THREE.LineDashedMaterial({ color: '#f1ead8', dashSize: 0.35 * unit, gapSize: 0.25 * unit, transparent: true, opacity: 0.75 }))
+  return guides.get(unit)
 }
 
 // A round label with the step number, as in a building instructions booklet.
-function stepNumber(n) {
+function stepNumber(n, unit = 1) {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true }))
-  sprite.scale.set(1.3, 1.3, 1)
+  sprite.scale.set(1.3 * unit, 1.3 * unit, 1)
   sprite.renderOrder = 10
   if (typeof document === 'undefined') return sprite
   const canvas = document.createElement('canvas')

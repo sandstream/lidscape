@@ -66,8 +66,15 @@ const scene = new THREE.Scene()
 scene.background = new THREE.Color('#0b1622')
 const camera = new THREE.PerspectiveCamera()
 
+// ?ldraw=local/<name>.mpd swaps a motif's model for an LDraw model kept in the
+// local/ folder, which git does not track. Only that folder is allowed.
+function withLocalModel(def, file) {
+  if (!file || !def.model || !/^local\/[\w.-]+\.mpd$/.test(file)) return def
+  return { ...def, model: { ...def.model, parts: [], ldraw: file, ldrawTurn: Math.PI } }
+}
+
 // A city may set its own light; the default is the original lavender dusk.
-const cityDef = findCity(params.get('city'))
+const cityDef = withLocalModel(findCity(params.get('city')), params.get('ldraw'))
 const light = { sky: '#a39be6', ground: '#2a2452', key: '#d6d0ff', keyIntensity: 2.2, keyFrom: [-30, 45, 40], ...cityDef.light }
 scene.add(new THREE.HemisphereLight(light.sky, light.ground, 1.25))
 const moonLight = new THREE.DirectionalLight(light.key, light.keyIntensity)

@@ -31,6 +31,8 @@ listed in `src/motifs/index.js`. Follow `src/motifs/formula1.js`.
    apart in all directions when the lid closes. For a toy built from bricks,
    use `brick` pieces and `steps: true`, as in `src/motifs/bricks.js`: the
    parts then wait in an exploded view and go home one numbered step at a time.
+   For real brick shapes, write an LDraw file with `0 STEP` lines, pack it with
+   `node tools/ldraw-pack.mjs`, and keep it in `local/`, which git ignores.
 3. Keep the shape and the colour fields. Leave out logos, team badges, race
    numbers and other trademarks.
 4. Run `node tools/check-cities.mjs`, then look at the motif at `progress=0.4`

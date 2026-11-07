@@ -72,3 +72,29 @@ test('a model in steps keeps its waiting parts in view, with a guide and a numbe
   assert.ok(Math.abs(height(third) - PLATE) < 1e-6)
   assert.ok(STUD > PLATE)
 })
+
+test('an LDraw model comes apart brick by brick, in file order', async () => {
+  // Two steps; the second brick sits out at the side.
+  const ldr = [
+    '0 FILE main.ldr',
+    '0 !COLOUR Red CODE 4 VALUE #C91A09 EDGE #333333',
+    '1 4 0 0 0 1 0 0 0 1 0 0 0 1 cube.dat',
+    '0 STEP',
+    '1 4 80 0 0 1 0 0 0 1 0 0 0 1 cube.dat',
+    '1 4 0 -8 0 1 0 0 0 1 0 0 0 1 cube.dat',
+    '0 FILE cube.dat',
+    '0 !LDRAW_ORG Part',
+    '4 16 -10 0 -10 10 0 -10 10 0 10 -10 0 10',
+    '4 16 -10 8 -10 10 8 -10 10 8 10 -10 8 10',
+  ].join('\n')
+  const built = buildModel({ at: [0, 0, 0], steps: true, ldraw: `data:text/plain,${encodeURIComponent(ldr)}`, parts: [] }, paper)
+  assert.equal(await built.ready, 3)
+  const [first, second, third] = built.parts
+  assert.deepEqual([first.def.delay, second.def.delay, third.def.delay], [0, 0.5, 1])
+  // The first comes down from above (LDraw's -y); the second in from the side.
+  assert.ok(first.def.from[1] < 0 && Math.abs(first.def.from[0]) < 1e-9)
+  assert.ok(second.def.from[0] > 0 && Math.abs(second.def.from[1]) < 1e-9)
+  assert.ok(first.number && second.number && !third.number, 'one number for each building step')
+  built.update(1)
+  assert.equal(second.group.position.x, 80)
+})

@@ -65,4 +65,5 @@ The world map is available only in the app. The screen saver shows a city.
 - A motif flies to the middle of the world map and back, because it has no card there.
 - The first motif is a Formula 1 car at a night race, in paper. It carries no team badge, number or sponsor marks.
 - The brick car is the same car built from generic toy bricks. It builds in numbered steps from an exploded view, as in building instructions (`steps: true` in `src/model.js`). The bricks have no maker's name on the studs.
+- A motif can also load an LDraw model, with real brick shapes from the LDraw parts library (CC BY). Every brick then comes apart on its own, in the file's step order. Pack a model with `node tools/ldraw-pack.mjs`, put it in the untracked `local/` folder, and open `?city=bricks&ldraw=local/<name>.mpd`. A copy of a commercial set stays in `local/` and is never committed.
 - Add motifs to the wallpaper and screen saver settings. Add a teddy bear and other motifs.
