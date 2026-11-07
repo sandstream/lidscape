@@ -285,7 +285,7 @@ test('a motif flies to the world map and back without a card of its own', { time
     await page.waitForFunction(() => window.lidscape?.flight)
     if (await page.locator('#howto').evaluate((dialog) => dialog.open)) await page.locator('#howto button').click()
     const groups = await page.locator('#city optgroup').evaluateAll((list) => list.map((g) => [g.label, [...g.children].map((o) => o.value)]))
-    assert.deepEqual(groups, [['Städer', ['stockholm']], ['Motiv', ['formula1']]])
+    assert.deepEqual(groups, [['Städer', ['stockholm']], ['Motiv', ['formula1', 'bricks']]])
     assert.equal(await page.locator('#city').inputValue(), 'formula1')
     await page.locator('#map-toggle').click()
     await page.waitForFunction(() => window.lidscape.flight() === 1)

@@ -3,5 +3,6 @@
 // card on the world map. Add one: write src/motifs/<id>.js and list it here.
 
 import { formula1 } from './formula1.js'
+import { bricks } from './bricks.js'
 
-export const MOTIFS = [formula1]
+export const MOTIFS = [formula1, bricks]

@@ -15,7 +15,7 @@ import { layoutCities, layoutCapitals, mapPoint, MAP_WIDTH, MAP_HEIGHT } from '.
 // Keep in step with BUILDERS in src/city.js.
 const ITEM_TYPES = ['house', 'tower', 'hill', 'arcade', 'lamp', 'outline']
 // Keep in step with PIECES in src/model.js.
-const MODEL_PIECES = ['profile', 'box', 'wheel', 'ring', 'ball']
+const MODEL_PIECES = ['profile', 'box', 'wheel', 'ring', 'ball', 'brick']
 // Keep in step with EFFECTS in src/effects.js and POST_STEPS in src/post.js.
 const POST_STEPS = ['tiltShift', 'grade', 'paint']
 const EFFECT_TYPES = ['snowfall', 'snowcaps', 'stringLights', 'windowStars', 'ice', 'trees', 'windowGarlands']
