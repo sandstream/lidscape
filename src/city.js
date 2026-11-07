@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { rng } from './random.js'
 import { buildEffects } from './effects.js'
 import { paintFacades } from './facades.js'
+import { buildModel } from './model.js'
 
 const CARD_DEPTH = 0.22
 const SPAN = 0.62 // share of progress each card needs to stand up
@@ -715,6 +716,10 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {} } 
     return { def: layerDef, pivot, shapes, hits, windows, delay: index * LAYER_STAGGER, win, vehicle }
   })
 
+  // A motif in the round assembles from its parts in front of the cards.
+  const model = def.model ? buildModel(def.model, paper) : null
+  if (model) root.add(model.root)
+
   const glow = new THREE.PointLight('#ffb067', 0, 60, 1.5)
   glow.position.set(0, 7, def.water.zFrom + 2)
   root.add(glow)
@@ -773,6 +778,7 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {} } 
     glow.intensity = lightLevel * 6
     mirror.material.uniforms.time.value = time
     for (const st of streaks) st.mesh.scale.x = 0.5 + 0.5 * Math.sin(time * st.speed + st.phase) ** 2
+    model?.update(progress)
     updateEffects({ progress, lights, lightLevel, time })
   }
 
@@ -829,7 +835,7 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {} } 
     notMirrored.forEach((o, i) => (o.visible = shown[i]))
   }
 
-  return { root, update, pick, setReflections, setFlightProgress, renderReflection }
+  return { root, model, update, pick, setReflections, setFlightProgress, renderReflection }
 }
 
 // Water: the mirrored city read at the fragment's own screen position, shifted

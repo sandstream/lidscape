@@ -13,9 +13,11 @@ test('the Formula 1 motif is not a place and the city lookup finds it', () => {
   assert.equal(findCity('nowhere'), CITIES[0])
 })
 
-test('the car fits a phone held upright and has a labelled driver', () => {
-  const car = formula1.layers.flatMap((layer) => layer.items).filter((item) => item.label?.name.en === 'Formula 1 car')
-  const xs = car.flatMap((item) => item.points.map(([x]) => (item.x ?? 0) + x))
-  assert.ok(Math.min(...xs) > -10.5 && Math.max(...xs) < 10.5, `car spans ${Math.min(...xs)} to ${Math.max(...xs)}`)
-  assert.ok(formula1.layers.some((layer) => layer.items.some((item) => item.label?.name.en === 'The driver')))
+test('the car falls apart in many directions and the helmet comes last', () => {
+  const parts = formula1.model.parts
+  assert.ok(parts.length >= 10)
+  const directions = new Set(parts.map(({ from }) => from.map((v) => Math.sign(Math.round(v))).join()))
+  assert.ok(directions.size >= 6, `only ${directions.size} directions`)
+  const last = parts.reduce((a, b) => (b.delay > a.delay ? b : a))
+  assert.equal(last.pieces[0].kind, 'ball')
 })

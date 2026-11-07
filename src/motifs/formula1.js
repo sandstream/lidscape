@@ -1,23 +1,16 @@
 // A Formula 1 car on a wet start line at a night race. Back to front: hills
-// under floodlights, grandstands, the start-light gantry, the car in three
-// cards (body, driver, wheels and halo), then the kerb and a chequered flag.
-// The car is a generic modern single-seater. It carries no real team's colours
-// or marks. Units are centimetres behind the screen, as in the cities.
-
-// A circle as outline points, counterclockwise from angle 0.
-function circle(cx, cy, radius, steps = 28) {
-  const out = []
-  for (let i = 0; i < steps; i++) {
-    const a = (i / steps) * Math.PI * 2
-    out.push([cx + Math.cos(a) * radius, cy + Math.sin(a) * radius])
-  }
-  return out
-}
+// under floodlights, grandstands and the start-light gantry on cards, then the
+// car in the round, then the kerb and a chequered flag. The car assembles from
+// its parts as the book opens and falls apart in all directions as it closes.
+// Its shape and red, white and black colour fields follow a 2024 scale model
+// seen from the front left. It carries no team badge, number or sponsor marks.
+// Units are centimetres behind the screen, as in the cities.
 
 const RED = '#c23a31'
 const WHITE = '#ece6da'
 const TYRE = '#22242a'
-const RIM = '#9aa3ad'
+const RIM = '#b8322b'
+const STRIPE = '#e2c04a'
 const CARBON = '#2c2f37'
 const HELMET = '#e8c24a'
 const STAND = '#8c8ea6'
@@ -25,114 +18,149 @@ const STEEL = '#5d6273'
 const FAR = '#4d5272'
 
 const LABELS = {
-  car: { name: { sv: 'Formel 1-bil', en: 'Formula 1 car' }, note: { sv: 'Ensitsig bil med fria hjul', en: 'Single seater with open wheels' } },
-  driver: { name: { sv: 'Föraren', en: 'The driver' }, note: { sv: 'Skyddas av bågen framför hjälmen', en: 'Guarded by the halo in front of the helmet' } },
   gantry: { name: { sv: 'Startljusen', en: 'Start lights' }, note: { sv: 'Loppet startar när ljusen släcks', en: 'The race starts when the lights go out' } },
   stand: { name: { sv: 'Läktaren', en: 'Grandstand' }, note: { sv: 'Fullsatt till nattloppet', en: 'Full for the night race' } },
 }
-// The car is drawn at a convenient size and scaled down, so the whole car fits
-// a phone held upright.
-const CAR_SCALE = 0.66
-const scale = (list) => list.map(([px, py]) => [px * CAR_SCALE, py * CAR_SCALE])
-const carCard = (item) => ({
-  ...item,
-  points: scale(item.points),
-  holes: (item.holes ?? []).map(scale),
-  windows: (item.windows ?? []).map((w) => ({ x: w.x * CAR_SCALE, y: w.y * CAR_SCALE, w: w.w * CAR_SCALE, h: w.h * CAR_SCALE })),
-})
 const labelled = (label, items) => [items].flat().map((item) => ({ ...item, label }))
 
-// The car faces right. Its nose is at +x, the rear wing at -x.
-const FRONT_WHEEL = 9.8
-const REAR_WHEEL = -9.3
-const WHEEL_R = 1.85
+// The car's nose points to -x. The model turns it towards the viewer, as in
+// the reference photograph. Lengths: front wing tip to rear wing, about 21.
+const FRONT_AXLE = -6
+const REAR_AXLE = 5.6
+const TRACK = 3.1
+const WHEEL_R = 1.35
 
-const body = {
-  type: 'outline',
-  x: 0,
-  tint: RED,
-  points: [
-    [-11.6, 0.6],
-    [-9.5, 0.3],
-    [8.2, 0.3],
-    [9.4, 0.9],
-    [13.4, 0.8],
-    [14.4, 0.25],
-    [15.2, 0.25],
-    [15.2, 0.8],
-    [14.0, 1.2],
-    [12.4, 1.45],
-    [7.0, 2.35],
-    [4.6, 2.75],
-    [3.4, 2.6],
-    [0.4, 2.6],
-    [-0.6, 3.2],
-    [-1.2, 4.7],
-    [-3.0, 4.7],
-    [-4.0, 3.9],
-    [-9.2, 2.5],
-    [-10.6, 2.2],
-    [-11.4, 1.4],
-  ],
+function wheelPart(x, side, delay) {
+  return {
+    from: [x < 0 ? -5 : 5, 3, side * 18],
+    spin: [0, 0, side * 9],
+    delay,
+    pieces: [
+      { kind: 'wheel', radius: WHEEL_R, width: 1.4, tint: TYRE, at: [x, WHEEL_R, side * TRACK] },
+      { kind: 'wheel', radius: 0.82, width: 1.44, tint: RIM, at: [x, WHEEL_R, side * TRACK] },
+      { kind: 'ring', radius: 1.08, tube: 0.05, tint: STRIPE, at: [x, WHEEL_R, side * (TRACK + 0.71)] },
+      { kind: 'wheel', radius: 0.22, width: 1.5, tint: TYRE, at: [x, WHEEL_R, side * TRACK] },
+    ],
+  }
 }
 
-// The rear wing: one support, the wing plate and its end plate.
-const rearWing = {
-  type: 'outline',
-  x: 0,
-  tint: CARBON,
-  points: [
-    [-12.6, 1.2],
-    [-12.2, 1.2],
-    [-12.2, 4.0],
-    [-11.2, 4.0],
-    [-11.2, 4.55],
-    [-13.9, 4.95],
-    [-14.3, 5.1],
-    [-14.3, 1.5],
-    [-13.9, 1.5],
-    [-13.9, 4.0],
-    [-12.6, 4.0],
-  ],
+// Wishbones from the chassis to each wheel, two to a side.
+function arms(x) {
+  return [1, -1].flatMap((side) => [
+    { kind: 'box', size: [0.14, 0.1, 2.1], tint: CARBON, at: [x - 0.15, 1.15, side * 1.9], rot: [0, 0.12 * side, 0] },
+    { kind: 'box', size: [0.14, 0.1, 2.1], tint: CARBON, at: [x + 0.15, 1.6, side * 1.9], rot: [0, -0.12 * side, 0] },
+  ])
 }
 
-// A white stripe along the side pod, under the engine cover.
-const stripe = {
-  type: 'outline',
-  x: 0,
-  tint: WHITE,
-  points: [
-    [-8.6, 1.3],
-    [5.8, 1.3],
-    [6.6, 1.75],
-    [-3.8, 2.25],
-    [-8.2, 1.85],
+const car = {
+  at: [1.8, 0, -24],
+  turn: 0.75,
+  parts: [
+    {
+      // The floor: a black plate under the whole car, wider at the back.
+      from: [0, -0.2, 0],
+      spin: [0, 0, 0],
+      delay: 0,
+      pieces: [
+        { kind: 'box', size: [12.5, 0.14, 4.6], tint: CARBON, at: [2.2, 0.3, 0] },
+        { kind: 'box', size: [3.2, 0.5, 4.2], tint: CARBON, at: [7.6, 0.55, 0], rot: [0, 0, -0.18] },
+      ],
+    },
+    {
+      // Chassis, nose and engine cover in one red piece.
+      from: [0, 20, 0],
+      spin: [0, 0, 0.5],
+      delay: 0.1,
+      pieces: [
+        {
+          kind: 'profile',
+          tint: RED,
+          depth: 1.8,
+          taper: [[-9.8, 0.42], [-3.2, 1], [3.6, 1], [9.2, 0.55]],
+          points: [[-9.8, 0.75], [-9.8, 1.05], [-4.5, 1.95], [-2.2, 2.3], [-1.6, 2.1], [0.4, 2.1], [0.8, 2.6], [1.2, 3.5], [2.4, 3.5], [3.2, 2.8], [8.6, 1.6], [9.2, 1.2], [9.2, 0.4], [-4, 0.4]],
+        },
+        // The air intake over the driver's head
+        { kind: 'box', size: [0.5, 0.55, 0.9], tint: CARBON, at: [1.05, 3.0, 0] },
+      ],
+    },
+    {
+      // The side pods, one each side of the chassis.
+      from: [2, 3, 0],
+      spin: [0, 0, 0],
+      delay: 0.2,
+      pieces: [1, -1].map((side) => ({
+        kind: 'profile',
+        tint: RED,
+        depth: 1.4,
+        at: [0, 0, side * 1.55],
+        taper: [[-2.6, 0.7], [-1.2, 1], [6.8, 0.6]],
+        points: [[-2.6, 0.42], [-2.6, 1.55], [-1.4, 1.95], [1.6, 1.85], [6.8, 1.0], [6.8, 0.42]],
+      })),
+    },
+    {
+      // The white panel along the engine cover, as on the model.
+      from: [6, 14, 0],
+      spin: [0.6, 0, 0],
+      delay: 0.3,
+      pieces: [{ kind: 'profile', tint: WHITE, depth: 1.86, taper: [[0.6, 1], [6.5, 0.8]], points: [[0.9, 2.15], [3.2, 2.85], [6.4, 2.05], [6.0, 1.75], [2.2, 2.2]] }],
+    },
+    {
+      // The front wing: a black main plane, red flaps and red end plates.
+      from: [-18, 2, 0],
+      spin: [0, 0.8, 0],
+      delay: 0.36,
+      pieces: [
+        { kind: 'box', size: [1.9, 0.16, 8.6], tint: CARBON, at: [-9.5, 0.32, 0] },
+        { kind: 'box', size: [1.0, 0.12, 8.4], tint: RED, at: [-9.2, 0.62, 0], rot: [0, 0, -0.35] },
+        { kind: 'box', size: [0.7, 0.1, 8.2], tint: WHITE, at: [-8.9, 0.86, 0], rot: [0, 0, -0.5] },
+        ...[1, -1].map((side) => ({ kind: 'box', size: [2.1, 1.1, 0.1], tint: RED, at: [-9.4, 0.75, side * 4.35] })),
+      ],
+    },
+    {
+      // The rear wing: a white upper wing between black end plates, on a pylon.
+      from: [16, 10, 0],
+      spin: [0, -0.7, 0.4],
+      delay: 0.42,
+      pieces: [
+        { kind: 'box', size: [1.8, 0.3, 6.4], tint: WHITE, at: [9.3, 3.25, 0] },
+        { kind: 'box', size: [0.9, 0.22, 6.4], tint: CARBON, at: [9.8, 3.62, 0], rot: [0, 0, 0.3] },
+        { kind: 'box', size: [1.0, 0.16, 5.2], tint: CARBON, at: [9.3, 1.3, 0] },
+        { kind: 'box', size: [0.35, 1.9, 0.3], tint: CARBON, at: [9.2, 2.2, 0] },
+        ...[1, -1].map((side) => ({ kind: 'box', size: [2.3, 2.6, 0.12], tint: CARBON, at: [9.3, 2.65, side * 3.26] })),
+      ],
+    },
+    {
+      // Suspension arms.
+      from: [0, 9, 0],
+      spin: [0, 1.2, 0],
+      delay: 0.5,
+      pieces: [...arms(FRONT_AXLE), ...arms(REAR_AXLE)],
+    },
+    wheelPart(FRONT_AXLE, 1, 0.56),
+    wheelPart(FRONT_AXLE, -1, 0.6),
+    wheelPart(REAR_AXLE, 1, 0.64),
+    wheelPart(REAR_AXLE, -1, 0.68),
+    {
+      // The halo over the cockpit, with its centre pillar.
+      from: [-2, 15, 0],
+      spin: [0.9, 0, -0.6],
+      delay: 0.82,
+      pieces: [
+        { kind: 'ring', radius: 0.9, tube: 0.09, arc: Math.PI, tint: CARBON, at: [-0.3, 2.75, 0], rot: [-Math.PI / 2, 0, Math.PI / 2], scale: [1, 1.5, 1] },
+        { kind: 'box', size: [0.14, 0.6, 0.14], tint: CARBON, at: [-1.62, 2.45, 0], rot: [0, 0, -0.35] },
+      ],
+    },
+    {
+      // The driver's yellow helmet, last to drop in.
+      from: [0, 22, 0],
+      spin: [0, 3, 0],
+      delay: 1,
+      pieces: [
+        { kind: 'ball', radius: 0.42, tint: HELMET, at: [0.0, 2.45, 0] },
+        { kind: 'box', size: [0.12, 0.16, 0.5], tint: TYRE, at: [-0.4, 2.5, 0] },
+      ],
+    },
   ],
-}
-
-const helmet = { type: 'outline', x: 0, tint: HELMET, points: circle(1.6, 3.1, 0.72, 20), windows: [{ x: 1.95, y: 3.15, w: 0.55, h: 0.22 }] }
-
-const halo = {
-  type: 'outline',
-  x: 0,
-  tint: CARBON,
-  points: [
-    [4.2, 2.6],
-    [3.0, 3.75],
-    [1.2, 4.05],
-    [-0.4, 3.85],
-    [-0.4, 3.55],
-    [1.2, 3.75],
-    [2.9, 3.45],
-    [3.8, 2.6],
-  ],
-}
-
-function wheel(cx) {
-  return [
-    { type: 'outline', x: 0, tint: TYRE, points: circle(cx, WHEEL_R, WHEEL_R, 32), holes: [circle(cx, WHEEL_R, 1.15, 24).reverse()] },
-    { type: 'outline', x: 0, tint: RIM, points: circle(cx, WHEEL_R, 1.1, 24), holes: [circle(cx, WHEEL_R, 0.35, 12).reverse()] },
-  ]
 }
 
 // A grandstand: seat rows under a roof on thin posts. Lit seats are the crowd.
@@ -250,6 +278,7 @@ export const formula1 = {
   water: { color: '#2e323e', zFrom: -15, zTo: 6 },
   palette: [RED, WHITE, '#d8c9ad'],
   traits: { snow: false, adventStars: false, ice: false },
+  model: car,
   layers: [
     {
       z: -72,
@@ -270,18 +299,6 @@ export const formula1 = {
     {
       z: -40,
       items: labelled(LABELS.gantry, gantry()),
-    },
-    {
-      z: -26,
-      items: labelled(LABELS.car, [body, rearWing].map(carCard)),
-    },
-    {
-      z: -24.5,
-      items: [...labelled(LABELS.car, carCard(stripe)), ...labelled(LABELS.driver, carCard(helmet))],
-    },
-    {
-      z: -23,
-      items: [...labelled(LABELS.car, [...wheel(FRONT_WHEEL), ...wheel(REAR_WHEEL)].map(carCard)), ...labelled(LABELS.driver, carCard(halo))],
     },
     {
       z: -17,
