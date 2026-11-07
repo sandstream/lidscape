@@ -2,7 +2,7 @@
 // directions as the book opens and fall apart again as it closes. A city stands
 // up from flat cards; a model assembles instead.
 //
-// def.model = { at: [x, y, z], turn: radians about y, parts: [part, ...] }
+// def.model = { at: [x, y, z], turn: radians about y, scale, parts: [part, ...] }
 // part = { from: [x, y, z], spin: [x, y, z], delay: 0..1, pieces: [piece, ...] }
 // A piece is one of PIECES below, placed with at: [x, y, z] and rot: [x, y, z].
 
@@ -52,6 +52,7 @@ export function buildModel(model, paper) {
   const root = new THREE.Group()
   root.position.set(...model.at)
   root.rotation.y = model.turn ?? 0
+  root.scale.setScalar(model.scale ?? 1)
   const parts = model.parts.map((part) => {
     const group = new THREE.Group()
     for (const piece of part.pieces) {

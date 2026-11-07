@@ -53,8 +53,10 @@ function arms(x) {
 }
 
 const car = {
-  at: [1.8, 0, -24],
+  // Small enough that the whole car shows on a phone held upright.
+  at: [1.2, 0, -25],
   turn: 0.75,
+  scale: 0.78,
   parts: [
     {
       // The floor: a black plate under the whole car, wider at the back.
