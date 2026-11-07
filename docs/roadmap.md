@@ -10,7 +10,7 @@
 | iPhone motion screen saver | Planned. The paper scene responds to phone tilt in a full-screen app. |
 | iPhone Lock Screen image | Planned. Export a still image or short Live Photo from Lidscape. |
 | Desktop wallpaper | Partial. Installation, separate settings, the Lock Screen, and removal passed a real Mac test. Updates and power behavior remain. |
-| Separate menus for other motifs | Planned. |
+| Separate menus for other motifs | Partial. The Formula 1 motif is built. The scene menu and the map panel list cities and motifs in separate groups. The wallpaper settings list only cities. |
 
 See [the world map design](superpowers/specs/2026-10-27-world-map-design.md).
 The world map is available only in the app. The screen saver shows a city.
@@ -61,4 +61,7 @@ The world map is available only in the app. The screen saver shows a city.
 
 ### Other motifs
 
-- Add a separate menu for scenes such as a car or a teddy bear. Keep them outside the world map.
+- Motifs live in `src/motifs/` and use the same layers as cities. They have no coordinates and no card on the map. `node tools/check-cities.mjs` checks them.
+- A motif flies to the middle of the world map and back, because it has no card there.
+- The first motif is a generic Formula 1 car at a night race. It carries no real team's colours or marks.
+- Add motifs to the wallpaper and screen saver settings. Add a teddy bear and other motifs.

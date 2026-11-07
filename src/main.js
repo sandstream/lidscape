@@ -8,6 +8,7 @@ import { buildCity } from './city.js'
 import { buildWorldMap } from './world-map.js'
 import { MAP_WIDTH, MAP_HEIGHT } from './map-layout.js'
 import { CITIES, findCity } from './cities/index.js'
+import { MOTIFS } from './motifs/index.js'
 import { THEMES, findTheme } from './themes/index.js'
 import { VARIANTS, findVariant } from './variants/index.js'
 import { buildPost } from './post.js'
@@ -102,7 +103,16 @@ const MAP_TILT = worldMap.root.rotation.x
 // The flight between the city and the world map zooms through the city's small
 // card on the map: the city shrinks into it, and grows out of it again. The
 // card is MARKER_WIDTH wide; the skyline is about SKYLINE_WIDTH wide.
-const flightMarker = worldMap.cityMarkers.get(cityDef.id)
+// A motif has no card on the map. It flies to an empty card at the map's middle.
+const flightMarker = worldMap.cityMarkers.get(cityDef.id) ?? (() => {
+  const group = new THREE.Group()
+  const pivot = new THREE.Group()
+  group.position.z = 0.09
+  group.add(pivot)
+  worldMap.root.add(group)
+  return { group, pivot, motif: true }
+})()
+const isMotif = cityDef.kind === 'motif'
 const MARKER_WIDTH = 1.68
 const SKYLINE_WIDTH = 36
 const flightParts = {
@@ -184,18 +194,25 @@ document.getElementById('map-hint').textContent = t.mapHint
 mapInfo.querySelector('a').textContent = t.mapContribute
 document.getElementById('map-progress-label').textContent = t.mapProgress
 const mapCities = document.getElementById('map-cities')
-for (const listedCity of CITIES) {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.textContent = local(listedCity.name, lang)
-  button.addEventListener('click', () => enterCity(listedCity.id))
-  mapCities.append(button)
+for (const [heading, list] of [[t.cities, CITIES], [t.motifs, MOTIFS]]) {
+  if (!list.length) continue
+  const title = document.createElement('span')
+  title.className = 'map-list-title'
+  title.textContent = heading
+  mapCities.append(title)
+  for (const listed of list) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = local(listed.name, lang)
+    button.addEventListener('click', () => enterCity(listed.id))
+    mapCities.append(button)
+  }
 }
 
 function refreshMapUi() {
   const on = flightTarget === 1
   const mapVisible = flight >= 0.5
-  mapToggle.querySelector('.map-toggle-text').textContent = on ? t.mapBack : t.mapOpen
+  mapToggle.querySelector('.map-toggle-text').textContent = on ? (isMotif ? t.mapBackMotif : t.mapBack) : t.mapOpen
   mapToggle.setAttribute('aria-pressed', String(on))
   mapInfo.hidden = !mapVisible
   document.body.classList.toggle('map-view', mapVisible)
@@ -359,9 +376,16 @@ mapLangPicker.addEventListener('change', () => changeLanguage(mapLangPicker.valu
 
 // The city picker reloads the page; the URL carries the choice, so the app can set it too.
 const cityPicker = document.getElementById('city')
-cityPicker.setAttribute('aria-label', t.city)
-for (const c of CITIES) cityPicker.add(new Option(local(c.name, lang), c.id, false, c.id === cityDef.id))
-cityPicker.hidden = CITIES.length < 2
+// Cities and motifs are two groups in one menu: the page shows one of them.
+cityPicker.setAttribute('aria-label', t.scene)
+for (const [heading, list] of [[t.cities, CITIES], [t.motifs, MOTIFS]]) {
+  if (!list.length) continue
+  const group = document.createElement('optgroup')
+  group.label = heading
+  for (const c of list) group.append(new Option(local(c.name, lang), c.id, false, c.id === cityDef.id))
+  cityPicker.append(group)
+}
+cityPicker.hidden = CITIES.length + MOTIFS.length < 2
 cityPicker.addEventListener('change', () => {
   params.set('city', cityPicker.value)
   reloadWithSettings()
@@ -862,6 +886,7 @@ function placeFlight() {
   map.position.set(mapHome.x + mapPan.x, mapHome.y + mapPan.y, mapHome.z)
   map.scale.setScalar(mapZoom)
   worldMap.update(progress, lights)
+  if (flightMarker.motif) flightMarker.pivot.rotation.x = progress * 1.02
   map.updateMatrixWorld(true)
   const local = MARKER_WIDTH / SKYLINE_WIDTH
   p.inCard.copy(flightMarker.group.matrixWorld)

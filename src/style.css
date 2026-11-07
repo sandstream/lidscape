@@ -119,6 +119,7 @@ button, input, select { font: inherit; color: inherit; }
 #map-info a { color: var(--accent); }
 #map-cities { display: flex; gap: 5px; flex-wrap: wrap; margin: 3px 0; }
 #map-cities button { padding: 3px 8px; border-color: #677d7e; }
+#map-cities .map-list-title { flex-basis: 100%; font-size: 0.85em; opacity: 0.75; }
 #map-selection { display: grid; gap: 3px; padding: 7px 0; border-top: 1px solid #47606a; }
 #map-selection[hidden] { display: none; }
 #map-selected { color: var(--ink); font: italic 400 18px/1.1 var(--display); }

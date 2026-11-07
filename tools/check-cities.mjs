@@ -4,6 +4,7 @@
 
 import { readdirSync, existsSync, readFileSync } from 'node:fs'
 import { CITIES } from '../src/cities/index.js'
+import { MOTIFS } from '../src/motifs/index.js'
 import { THEMES } from '../src/themes/index.js'
 import { VARIANTS } from '../src/variants/index.js'
 import { TRAITS } from '../src/traits.js'
@@ -71,17 +72,30 @@ for (const f of files) {
   if (!ids.includes(f.replace(/\.js$/, ''))) fail(f, 'file is not listed in src/cities/index.js')
 }
 
+const motifFiles = readdirSync(new URL('../src/motifs/', import.meta.url)).filter((f) => f.endsWith('.js') && f !== 'index.js' && !f.endsWith('.test.js'))
+for (const f of motifFiles) {
+  if (!MOTIFS.some((m) => m.id === f.replace(/\.js$/, ''))) fail(f, 'file is not listed in src/motifs/index.js')
+}
+
+// A motif is built like a city, but it is not a place: it has no coordinates,
+// no research file and no card on the map.
 const seen = new Set()
-for (const city of CITIES) {
+for (const city of [...CITIES, ...MOTIFS]) {
   const at = city.id ?? '(no id)'
+  const motif = MOTIFS.includes(city)
   if (!/^[a-z0-9-]+$/.test(city.id ?? '')) fail(at, 'id must be lower case letters, digits and hyphens')
-  if (seen.has(city.id)) fail(at, 'id is used twice')
+  if (seen.has(city.id)) fail(at, 'id is used twice, by cities or motifs')
   seen.add(city.id)
-  if (!files.includes(`${city.id}.js`)) fail(at, `src/cities/${city.id}.js must hold this city`)
-  if (!existsSync(new URL(`../docs/cities/${city.id}.md`, import.meta.url))) fail(at, `docs/cities/${city.id}.md with sources is missing`)
+  if (motif) {
+    if (city.kind !== 'motif') fail(at, "kind must be 'motif'")
+    if (!motifFiles.includes(`${city.id}.js`)) fail(at, `src/motifs/${city.id}.js must hold this motif`)
+    if ('lat' in city || 'lon' in city) fail(at, 'a motif is not a place; remove lat and lon')
+  }
+  if (!motif && !files.includes(`${city.id}.js`)) fail(at, `src/cities/${city.id}.js must hold this city`)
+  if (!motif && !existsSync(new URL(`../docs/cities/${city.id}.md`, import.meta.url))) fail(at, `docs/cities/${city.id}.md with sources is missing`)
   if (!text(city.name)) fail(at, `name ${TEXT_RULE}`)
-  if (!finite(city.lat) || city.lat < -90 || city.lat > 90) fail(at, 'lat must be a latitude from -90 to 90, with a source in the city research file')
-  if (!finite(city.lon) || city.lon < -180 || city.lon > 180) fail(at, 'lon must be a longitude from -180 to 180, with a source in the city research file')
+  if (!motif && (!finite(city.lat) || city.lat < -90 || city.lat > 90)) fail(at, 'lat must be a latitude from -90 to 90, with a source in the city research file')
+  if (!motif && (!finite(city.lon) || city.lon < -180 || city.lon > 180)) fail(at, 'lon must be a longitude from -180 to 180, with a source in the city research file')
   const research = new URL(`../docs/cities/${city.id}.md`, import.meta.url)
   if (existsSync(research) && !readFileSync(research, 'utf8').includes('Coordinates:')) fail(at, 'source coordinates in the city research file')
   for (const trait of Object.keys(TRAITS)) {
@@ -207,4 +221,4 @@ if (errors.length) {
   console.error(errors.map((e) => `FAIL ${e}`).join('\n'))
   process.exit(1)
 }
-console.log(`OK: languages (${Object.keys(LANGUAGES).join(', ')}), cities (${ids.join(', ')}), themes (${themeIds.join(', ')}), variants (${variantIds.join(', ')})`)
+console.log(`OK: languages (${Object.keys(LANGUAGES).join(', ')}), cities (${ids.join(', ')}), motifs (${MOTIFS.map((m) => m.id).join(', ')}), themes (${themeIds.join(', ')}), variants (${variantIds.join(', ')})`)

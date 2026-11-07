@@ -269,3 +269,34 @@ test('on a phone the menus fold into one button and the tilt steers the book', {
     server.kill()
   }
 })
+
+test('a motif flies to the world map and back without a card of its own', { timeout: 120000 }, async () => {
+  const server = spawn('python3', ['tools/serve.py', '5189'], { cwd: root, stdio: 'ignore' })
+  let browser
+  try {
+    await waitForServer()
+    browser = await chromium.launch({ headless: true, args: ['--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader'] })
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.addInitScript(() => { window.WebSocket = class {} })
+    await useLocalModules(page)
+    await page.goto(`${url}?city=formula1&progress=1&quality=low&lang=sv`, { waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => window.lidscape?.flight)
+    if (await page.locator('#howto').evaluate((dialog) => dialog.open)) await page.locator('#howto button').click()
+    const groups = await page.locator('#city optgroup').evaluateAll((list) => list.map((g) => [g.label, [...g.children].map((o) => o.value)]))
+    assert.deepEqual(groups, [['Städer', ['stockholm']], ['Motiv', ['formula1']]])
+    assert.equal(await page.locator('#city').inputValue(), 'formula1')
+    await page.locator('#map-toggle').click()
+    await page.waitForFunction(() => window.lidscape.flight() === 1)
+    assert.equal(await page.locator('#map-toggle .map-toggle-text').textContent(), 'Tillbaka till motivet')
+    assert.match(await page.locator('#map-cities').innerText(), /Motiv[\s\S]*Formel 1/)
+    await page.locator('#map-cities button', { hasText: 'Formel 1' }).click()
+    await page.waitForFunction(() => window.lidscape.flight() === 0)
+    assert.equal(await page.evaluate(() => window.lidscape.city.root.scale.x), 1)
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser?.close()
+    server.kill()
+  }
+})
