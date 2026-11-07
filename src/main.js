@@ -112,13 +112,16 @@ const flightParts = {
   anchor: new THREE.Vector3(),
   point: new THREE.Vector3(),
   still: new THREE.Quaternion(),
-  home: new THREE.Matrix4().makeTranslation(cityHome.x, cityHome.y, cityHome.z),
   turn: new THREE.Matrix4(),
   shrink: new THREE.Matrix4(),
+  inCard: new THREE.Matrix4(),
+  small: new THREE.Matrix4(),
   zoom: new THREE.Matrix4(),
-  city: new THREE.Matrix4(),
   map: new THREE.Matrix4(),
 }
+// Halfway, the city is a small book of this size at this point in the view.
+const HANDOFF_SIZE = 0.18
+const HANDOFF_POINT = new THREE.Vector3(0, -2, -50)
 let mapZoom = 1
 let mapZoomTarget = 1
 const mapPan = { x: 0, y: 0 }
@@ -856,11 +859,12 @@ function measureQuality(rawMs) {
 window.lidscape.quality = () => quality
 
 let lastFrameAt = performance.now()
-// Places the city and the map for the current flight. At flight 1 the map lies
-// where the reader left it, and the city is a tiny copy that stands as its own
-// small card on the map. Toward 0 the view zooms into that card: the map page
-// turns flat and becomes the city's ground, and the city rises from the card's
-// angle to upright, as a pop-up book does.
+// Places the city and the map for the current flight, in two halves.
+// From 0 to 0.5 the city shrinks into a small book in the middle of the view,
+// as a book closes. At 0.5 that small book stands where the city's card on the
+// map will be. From 0.5 to 1 the view zooms out of the map around the card,
+// until the map lies where the reader left it. The way in runs the same path
+// back: into the map toward the card, then the city grows out of it.
 function placeFlight() {
   const p = flightParts
   const map = worldMap.root
@@ -871,41 +875,49 @@ function placeFlight() {
   map.updateMatrixWorld(true)
   const page = flightMarker.group.matrixWorld
   const local = MARKER_WIDTH / SKYLINE_WIDTH
-  const inPage = (angle, out) => out.copy(page)
-    .multiply(p.turn.makeRotationX(angle))
+  // The city as the card on the map: the card's angle and size.
+  p.inCard.copy(page)
+    .multiply(p.turn.makeRotationX(flightMarker.pivot.rotation.x))
     .multiply(p.shrink.makeScale(local, local, local))
-  // The zoom that puts the upright city in the card at home.
-  p.zoom.copy(p.home).multiply(inPage(Math.PI / 2, p.city).invert())
-  p.zoom.decompose(p.position, p.quaternion, p.scale)
-  const full = p.scale.x
   p.anchor.setFromMatrixPosition(page)
+  p.inCard.decompose(p.position, p.quaternion, p.scale)
+  const handoff = HANDOFF_SIZE / p.scale.x
 
-  // Scale grows evenly in steps of zoom. The card's point leaves home late, so
-  // the city first shrinks where it stands and then goes to its place on the map.
-  const toCity = 1 - flight * flight * (3 - 2 * flight)
-  const size = Math.pow(full, toCity)
-  const along = 1 - ((full - size) / (full - 1)) ** 2
-  // The map turns flat early on the way in, so the city stays upright while
-  // it is large and only tips into the card's angle once it is small.
-  p.quaternion.slerpQuaternions(p.still, p.quaternion, THREE.MathUtils.smoothstep(toCity, 0, 0.65))
-  p.position.copy(p.anchor).lerp(cityHome, along)
-  p.position.sub(p.point.copy(p.anchor).applyQuaternion(p.quaternion).multiplyScalar(size))
-  p.zoom.compose(p.position, p.quaternion, p.scale.setScalar(size))
+  // The map's zoom around the card: handoff at 0.5, none at 1.
+  const toMap = THREE.MathUtils.smoothstep(flight, 0.5, 1)
+  const size = Math.pow(handoff, 1 - toMap)
+  const along = Math.abs(handoff - 1) < 1e-3 ? 1 - toMap : (size - 1) / (handoff - 1)
+  p.point.copy(p.anchor).lerp(HANDOFF_POINT, along)
+  p.zoom.makeTranslation(p.point.x, p.point.y, p.point.z)
+    .multiply(p.shrink.makeScale(size, size, size))
+    .multiply(p.turn.makeTranslation(-p.anchor.x, -p.anchor.y, -p.anchor.z))
+  p.small.copy(p.zoom).multiply(p.inCard)
 
-  const angle = THREE.MathUtils.lerp(flightMarker.pivot.rotation.x, Math.PI / 2, toCity)
-  p.city.copy(p.zoom).multiply(inPage(angle, p.map))
-  p.city.decompose(city.root.position, city.root.quaternion, city.root.scale)
+  if (flight >= 0.5) {
+    p.small.decompose(city.root.position, city.root.quaternion, city.root.scale)
+  } else {
+    // The city shrinks from home into the small book. Scale shrinks evenly in
+    // steps of zoom, and the book's point moves with it.
+    const toBook = THREE.MathUtils.smoothstep(flight, 0, 0.5)
+    p.small.decompose(p.position, p.quaternion, p.scale)
+    const cityScale = Math.pow(p.scale.x, toBook)
+    city.root.position.copy(cityHome).lerp(p.position, (1 - cityScale) / (1 - p.scale.x))
+    city.root.quaternion.copy(p.still).slerp(p.quaternion, toBook)
+    city.root.scale.setScalar(cityScale)
+    city.root.updateMatrix()
+    // The map keeps to the book, so it is in place when it shows.
+    p.zoom.premultiply(p.map.copy(p.small).invert()).premultiply(city.root.matrix)
+  }
   p.map.copy(p.zoom).multiply(map.matrix)
   p.map.decompose(map.position, map.quaternion, map.scale)
 
-  // The city's sky, ground and water go first; the map page then takes over as
-  // the ground under the shrinking city.
-  const mapShows = THREE.MathUtils.smoothstep(flight, 0.1, 0.35)
+  // The map shows only around the small book, so its page never cuts the city.
+  const mapShows = THREE.MathUtils.smoothstep(flight, 0.38, 0.5)
   worldMap.setOpacity(mapShows)
   map.visible = mapShows > 0
   city.root.visible = flight < 1
   flightMarker.group.visible = flight === 1
-  city.setFlightProgress(THREE.MathUtils.smoothstep(flight, 0.02, 0.2))
+  city.setFlightProgress(THREE.MathUtils.smoothstep(flight, 0, 0.4))
 }
 
 function frame() {
