@@ -16,6 +16,7 @@ import { allows } from './traits.js'
 import { setOffAxis } from './offaxis.js'
 import { connectLid } from './lid.js'
 import { connectTilt } from './tilt.js'
+import { createShake, connectShake } from './shake.js'
 import { createTracker } from './tracking.js'
 import { LANGUAGES, pickLang, local } from './lang/index.js'
 import { watchUpdates } from './update.js'
@@ -70,7 +71,8 @@ const camera = new THREE.PerspectiveCamera()
 // local/ folder, which git does not track. Only that folder is allowed.
 function withLocalModel(def, file) {
   if (!file || !def.model || !/^local\/[\w.-]+\.mpd$/.test(file)) return def
-  return { ...def, model: { ...def.model, parts: [], ldraw: file, ldrawTurn: Math.PI } }
+  // The local brick model keeps the exploded view with numbered steps.
+  return { ...def, model: { ...def.model, parts: [], steps: true, ldraw: file, ldrawTurn: Math.PI } }
 }
 
 // A city may set its own light; the default is the original lavender dusk.
@@ -100,7 +102,10 @@ for (const s of allSettings) {
   const v = Number(params.get(s.id))
   settings[s.id] = params.has(s.id) && Number.isFinite(v) ? Math.min(s.max, Math.max(s.min, v)) : s.default
 }
-const city = buildCity(cityDef, scene, -SCREEN_H / 2, { variant, settings })
+// Shaking the phone or the mouse stirs the snow in the snow globe.
+const shake = createShake()
+if (variant) connectShake(shake)
+const city = buildCity(cityDef, scene, -SCREEN_H / 2, { variant, settings, shake: () => shake.energy })
 const worldMap = buildWorldMap(scene, CITIES)
 let flight = params.get('view') === 'map' ? 1 : 0
 let flightTarget = params.has('enter') ? 0 : flight
@@ -979,6 +984,7 @@ function frame() {
   mapZoom += (mapZoomTarget - mapZoom) * k(10)
   placeFlight()
   city.setReflections(flight === 0 && quality !== 'low')
+  shake.update(dt)
   if (city.root.visible) city.update(progress, lights, time)
   // Tilt-shift focus follows the pointer's height over the scene, so the sharp
   // band sits where you look; elsewhere the setting holds it. Gaze from the

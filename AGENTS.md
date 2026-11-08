@@ -28,9 +28,11 @@ listed in `src/motifs/index.js`. Follow `src/motifs/formula1.js`.
    wings, wheels, driver.
 2. Build the motif in the round with `model` parts (`src/model.js`), or with
    flat `layers` like a city. Give each part a `from` direction, so it falls
-   apart in all directions when the lid closes. For a toy built from bricks,
-   use `brick` pieces and `steps: true`, as in `src/motifs/bricks.js`: the
-   parts then wait in an exploded view and go home one numbered step at a time.
+   apart in all directions when the lid closes. Each motif decides how its
+   parts move. `steps: true`, as in `src/motifs/formula1.js`, makes the parts
+   wait in an exploded view and go home one numbered step at a time. Without
+   it, as in `src/motifs/bricks.js`, they fly apart and together again.
+   `signals` are lamps that are lit while the book opens, as start lights.
    For real brick shapes, write an LDraw file with `0 STEP` lines, pack it with
    `node tools/ldraw-pack.mjs`, and keep it in `local/`, which git ignores.
 3. Keep the shape and the colour fields. Leave out logos, team badges, race

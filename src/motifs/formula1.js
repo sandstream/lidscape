@@ -2,8 +2,9 @@
 // under floodlights, grandstands and the start-light gantry on cards, then the
 // car in the round, then the kerb and a chequered flag. The car assembles from
 // its parts as the book opens and falls apart in all directions as it closes.
-// Its shape and red, white and black colour fields follow a 2024 scale model
-// seen from the front left. It carries no team badge, number or sponsor marks.
+// The parts wait in an exploded view and go home in numbered steps while the
+// start lights come on. Its shape and red, white and black colour fields
+// follow a 2024 scale model seen from the front left. It carries no team badge, number or sponsor marks.
 // Units are centimetres behind the screen, as in the cities.
 
 const RED = '#c23a31'
@@ -51,6 +52,12 @@ const car = {
   at: [1.2, 0, -25],
   turn: 0.75,
   scale: 0.78,
+  // The parts wait in an exploded view and go home one numbered step at a
+  // time. As the book closes they fly out again, each along its own line.
+  steps: true,
+  // The five start lights come on one by one while the car is built, and all
+  // go out as the last part lands: the race starts.
+  signals: [-5, -2.5, 0, 2.5, 5].map((x, i) => ({ at: [x, 8.0, -39.3], color: '#ff2a1f', radius: 0.48, on: [0.5 + i * 0.08, 0.93] })),
   parts: [
     {
       // The floor: a black plate under the whole car, wider at the back.

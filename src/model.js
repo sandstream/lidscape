@@ -5,11 +5,11 @@
 // def.model = { at: [x, y, z], turn: radians about y, scale, steps, plastic, parts: [part, ...] }
 // part = { from: [x, y, z], spin: [x, y, z], delay: 0..1, pieces: [piece, ...] }
 // A piece is one of PIECES below, placed with at: [x, y, z] and rot: [x, y, z].
-// glass: true makes a piece clear; glow: '#colour' makes it shine by itself.
+// glow: '#colour' makes a piece shine by itself, as a lamp.
 //
-// lights: [{ at, color, intensity, distance }] are lamps inside the model, and
-// snow: { at, size: [x, y, z], count } is snow that swirls in a box, as in a
-// snow globe. Both come on as the model is whole and go out as it comes apart.
+// signals: [{ at, color, radius, on: [from, to] }] are round lamps in the
+// scene's own space, outside the model. Each one is lit while the book's
+// opening is between from and to, as start lights before a race.
 //
 // steps: true builds the model one part at a time, as in building instructions.
 // The parts that wait hang in an exploded view: each one out along its own
@@ -123,8 +123,6 @@ const START = 0.42
 const STEP_SPAN = 0.1
 const STEP_END = 0.95
 const HOVER = 0.06
-// Lamps and snow come on from here, when the last part is nearly home.
-const WHOLE_FROM = 0.72
 const ease = (v) => 1 - Math.pow(1 - v, 3)
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 
@@ -172,13 +170,12 @@ export function buildModel(model, paper) {
   ;(model.parts ?? []).forEach((part, i, all) => {
     const group = new THREE.Group()
     for (const piece of part.pieces) {
-      const mesh = new THREE.Mesh(PIECES[piece.kind](piece), piece.glass ? glass(piece.tint) : piece.glow ? glowing(piece.glow) : paper(piece.tint))
+      const mesh = new THREE.Mesh(PIECES[piece.kind](piece), piece.glow ? glowing(piece.glow) : paper(piece.tint))
       mesh.position.set(...(piece.at ?? [0, 0, 0]))
       mesh.rotation.set(...(piece.rot ?? [0, 0, 0]))
       if (piece.scale) mesh.scale.set(...piece.scale)
-      mesh.castShadow = !piece.glass
-      mesh.receiveShadow = !piece.glass
-      if (piece.glass) mesh.renderOrder = 2
+      mesh.castShadow = true
+      mesh.receiveShadow = true
       group.add(mesh)
     }
     // Steps follow the order of the parts unless a part sets its own delay.
@@ -199,20 +196,17 @@ export function buildModel(model, paper) {
   // A part that waits hangs in view once the book is this far open.
   const hover = HOVER
 
-  const lamps = (model.lights ?? []).map((l) => {
-    const lamp = new THREE.PointLight(l.color ?? '#ffd59a', 0, l.distance ?? 30, 1.6)
-    lamp.position.set(...l.at)
-    root.add(lamp)
-    return { lamp, intensity: l.intensity ?? 8 }
+  // Signal lamps stand in the scene, not in the model, so they keep their place.
+  const world = new THREE.Group()
+  const signals = (model.signals ?? []).map((sig) => {
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(sig.radius ?? 0.5, 16, 12), new THREE.MeshStandardMaterial({ color: '#2a2a30', emissive: sig.color, emissiveIntensity: 0, roughness: 0.4 }))
+    lamp.position.set(...sig.at)
+    world.add(lamp)
+    return { lamp, on: sig.on }
   })
-  const snow = model.snow ? snowGlobe(model.snow) : null
-  if (snow) root.add(snow.points)
 
-  function update(progress, time = 0) {
-    // How whole the model is: 0 in pieces, 1 once every part is home.
-    const whole = clamp01((progress - WHOLE_FROM) / (1 - WHOLE_FROM - 0.04))
-    for (const { lamp, intensity } of lamps) lamp.intensity = intensity * whole
-    snow?.update(whole, time)
+  function update(progress) {
+    for (const { lamp, on: [from, to] } of signals) lamp.material.emissiveIntensity = progress >= from && progress < to ? 2.2 : 0
     for (const { def, group, home, turned, centre, guide, number, unit = 1 } of parts) {
       const away = 1 - ease(clamp01((progress - (def.delay ?? 0) * start) / span))
       const [fx, fy, fz] = def.from ?? [0, 0, 0]
@@ -232,7 +226,7 @@ export function buildModel(model, paper) {
     }
   }
 
-  return { root, parts, update, ready }
+  return { root, world, parts, update, ready }
 }
 
 // LDraw units: 20 to a stud. y points down.
@@ -294,49 +288,10 @@ async function loadLDraw(model, root, addPart) {
   return bricks.length
 }
 
-// Clear glass, as in a lantern: a little tint, shiny, and see-through.
-const glasses = new Map()
-function glass(tint = '#dfeaf2') {
-  if (!glasses.has(tint)) glasses.set(tint, new THREE.MeshStandardMaterial({ color: tint, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false }))
-  return glasses.get(tint)
-}
 const glows = new Map()
 function glowing(tint) {
   if (!glows.has(tint)) glows.set(tint, new THREE.MeshStandardMaterial({ color: tint, emissive: tint, emissiveIntensity: 0.65, roughness: 0.6 }))
   return glows.get(tint)
-}
-
-// Snow that swirls round the middle of a box and sinks slowly, as in a snow
-// globe that someone shook a moment ago.
-function snowGlobe({ at, size, count = 260, color = '#ffffff' }) {
-  const [w, h, d] = size
-  const flakes = Array.from({ length: count }, (_, i) => {
-    const r = (n) => (Math.sin((i + 1) * n) * 43758.5453) % 1
-    const f = (n) => Math.abs(r(n))
-    return { radius: 0.15 + f(12.9) * 0.85, angle: f(78.2) * Math.PI * 2, y: f(37.7), speed: 0.25 + f(91.3) * 0.5, fall: 0.03 + f(53.1) * 0.05 }
-  })
-  const pos = new Float32Array(count * 3)
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  const mat = new THREE.PointsMaterial({ color, size: Math.min(w, d) * 0.035, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: true })
-  const points = new THREE.Points(geo, mat)
-  points.position.set(...at)
-  points.frustumCulled = false
-  points.renderOrder = 3
-  function update(whole, time) {
-    mat.opacity = 0.95 * whole
-    points.visible = whole > 0.01
-    if (!points.visible) return
-    flakes.forEach((f, i) => {
-      const a = f.angle + time * f.speed
-      const y = (((f.y - time * f.fall) % 1) + 1) % 1
-      pos[i * 3] = Math.cos(a) * f.radius * (w / 2)
-      pos[i * 3 + 1] = (y - 0.5) * h
-      pos[i * 3 + 2] = Math.sin(a) * f.radius * (d / 2)
-    })
-    geo.attributes.position.needsUpdate = true
-  }
-  return { points, update }
 }
 
 const guides = new Map()

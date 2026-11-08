@@ -73,7 +73,10 @@ export function connectTilt(onChange) {
     state.stopped = false
     if (state.needsPermission) {
       try {
-        state.denied = (await Orientation.requestPermission()) !== 'granted'
+        // Ask for the motion sensor in the same tap, for the snow globe's shake.
+        const Motion = globalThis.DeviceMotionEvent
+        const [answer] = await Promise.all([Orientation.requestPermission(), Motion?.requestPermission?.().catch(() => 'denied')])
+        state.denied = answer !== 'granted'
       } catch {
         state.denied = true
       }

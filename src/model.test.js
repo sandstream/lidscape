@@ -98,3 +98,17 @@ test('an LDraw model comes apart brick by brick, in file order', async () => {
   built.update(1)
   assert.equal(second.group.position.x, 80)
 })
+
+test('a signal lamp is lit only while the opening is in its window', () => {
+  const model = { at: [0, 0, 0], parts: [{ from: [0, 5, 0], pieces: [{ kind: 'box', size: [1, 1, 1], tint: '#ff0000' }] }], signals: [{ at: [1, 2, 3], color: '#ff2a1f', on: [0.5, 0.9] }] }
+  const { world, update } = buildModel(model, (tint) => new THREE.MeshStandardMaterial({ color: tint }))
+  const lamp = world.children[0]
+  assert.deepEqual(lamp.position.toArray(), [1, 2, 3])
+  update(0.4)
+  assert.equal(lamp.material.emissiveIntensity, 0)
+  update(0.6)
+  assert.ok(lamp.material.emissiveIntensity > 0)
+  update(1)
+  assert.equal(lamp.material.emissiveIntensity, 0, 'out when the book is open')
+})
+

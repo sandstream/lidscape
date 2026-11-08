@@ -21,3 +21,13 @@ test('the car falls apart in many directions and the helmet comes last', () => {
   const last = parts.reduce((a, b) => (b.delay > a.delay ? b : a))
   assert.equal(last.pieces[0].kind, 'ball')
 })
+
+test('the start lights come on one by one and go out as the car is done', () => {
+  const { signals, steps } = formula1.model
+  assert.equal(steps, true)
+  assert.equal(signals.length, 5)
+  const starts = signals.map((s) => s.on[0])
+  assert.deepEqual(starts, [...starts].sort((a, b) => a - b))
+  assert.ok(signals.every((s) => s.on[1] < 1), 'all out when the book is open')
+})
+

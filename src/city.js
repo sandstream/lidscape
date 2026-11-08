@@ -513,7 +513,7 @@ function windowMesh(windows, z, r, dark = WINDOW_DARK, litShare = 1) {
   return { mesh, thresholds, flicker }
 }
 
-export function buildCity(def, scene, floorY, { variant = null, settings = {} } = {}) {
+export function buildCity(def, scene, floorY, { variant = null, settings = {}, shake = () => 0 } = {}) {
   const r = rng(def.id.length * 131)
   const edgeShade = (tint) => '#' + new THREE.Color(tint).multiplyScalar(def.edgeShade ?? 0.78).getHexString()
   const windowDark = new THREE.Color(def.windows?.dark ?? WINDOW_DARK)
@@ -718,7 +718,7 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {} } 
 
   // A motif in the round assembles from its parts in front of the cards.
   const model = def.model ? buildModel(def.model, paper) : null
-  if (model) root.add(model.root)
+  if (model) root.add(model.root, model.world)
 
   const glow = new THREE.PointLight('#ffb067', 0, 60, 1.5)
   glow.position.set(0, 7, def.water.zFrom + 2)
@@ -726,6 +726,7 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {} } 
 
   const updateEffects = buildEffects(variant, def, {
     root,
+    shake,
     layers,
     floor,
     paper,
@@ -778,7 +779,7 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {} } 
     glow.intensity = lightLevel * 6
     mirror.material.uniforms.time.value = time
     for (const st of streaks) st.mesh.scale.x = 0.5 + 0.5 * Math.sin(time * st.speed + st.phase) ** 2
-    model?.update(progress, time)
+    model?.update(progress)
     updateEffects({ progress, lights, lightLevel, time })
   }
 

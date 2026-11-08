@@ -1,9 +1,7 @@
-// A Formula 1 car built from toy bricks, on the same wet start line at night as
-// the paper car. The book opens like a page of building instructions: every
-// part waits in an exploded view, out along the line it goes in by, with a
-// dashed guide line and its step number. Then the parts go home one step at a
-// time. As the book closes, the car comes apart again in the reverse order.
-// The bricks are generic: studs on top, no maker's name, badge or number.
+// A Formula 1 car built from toy bricks, on a plain floor under a night sky.
+// As the book closes the bricks fly apart in all directions, tumbling, and
+// they come together again as it opens. The bricks are generic: studs on top,
+// no maker's name, badge or number.
 
 import { formula1 } from './formula1.js'
 import { STUD, PLATE } from '../model.js'
@@ -50,13 +48,33 @@ function wheel(x, side) {
   }
 }
 
+// Every brick flies on its own: out from the middle of the car and up, and
+// it tumbles on the way. A wheel, the halo and the helmet stay whole. The
+// bricks keep the building order, so the floor lands first and the helmet last.
+function apart(groups) {
+  const out = []
+  for (const group of groups) {
+    const loose = group.pieces.every((p) => p.kind === 'brick')
+    for (const pieces of loose ? group.pieces.map((p) => [p]) : [group.pieces]) {
+      const [x, y, z] = pieces.find((p) => p.kind === 'brick')?.at ?? pieces[0].at
+      const n = out.length
+      const [gx, gy, gz] = group.from
+      out.push({
+        from: [x * 1.6 + gx, 7 + y * 2 + gy, z * 2.2 + gz],
+        spin: [Math.sin(n * 1.7) * 2, Math.sin(n * 2.3) * 3, Math.sin(n * 0.9) * 2],
+        pieces,
+      })
+    }
+  }
+  return out.map((part, i) => ({ ...part, delay: i / (out.length - 1) }))
+}
+
 const car = {
   at: [1.6, 0, -25],
   turn: 0.75,
   scale: 0.6,
-  steps: true,
   plastic: true,
-  parts: [
+  parts: apart([
     {
       // Step 1: the floor, a long black plate and the diffuser at the back.
       from: [0, 2, 0],
@@ -143,7 +161,7 @@ const car = {
         { kind: 'box', size: [0.12, 0.22, 0.6], tint: BLACK, at: [-1.68, BASE + 4 * PLATE + 0.5, 0] },
       ],
     },
-  ],
+  ]),
 }
 
 export const bricks = {
@@ -151,5 +169,7 @@ export const bricks = {
   id: 'bricks',
   name: { sv: 'Klossbil', en: 'Brick car' },
   palette: [RED, WHITE, YELLOW],
+  // A plain night: one low line of hills behind the car, and nothing else.
+  layers: [{ z: -72, tint: '#3a4064', items: [{ type: 'hill', x0: -64, x1: 64, heights: [2, 3, 3.6, 3.2, 2.4, 2] }] }],
   model: car,
 }

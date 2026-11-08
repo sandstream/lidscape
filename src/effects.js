@@ -381,7 +381,73 @@ function windowGarlands(fx, ctx) {
   }
 }
 
-const EFFECTS = { snowfall, snowcaps, stringLights, windowStars, ice, trees, windowGarlands }
+// Snow in a snow globe. It lies on the ground until the globe is shaken; then
+// it whirls up and round, and settles again as the shaking dies away.
+function globeSnow(fx, ctx) {
+  const COUNT = fx.count ?? 1600
+  const BOX = { x: 30, yTop: 22, zFar: -46, zNear: -1.6 }
+  const r = ctx.random
+  const pos = new Float32Array(COUNT * 3)
+  const vel = new Float32Array(COUNT * 3)
+  const phase = new Float32Array(COUNT)
+  for (let i = 0; i < COUNT; i++) {
+    pos[i * 3] = (r() - 0.5) * 2 * BOX.x
+    // At first the snow is still falling, as just after a shake.
+    pos[i * 3 + 1] = r() * BOX.yTop
+    pos[i * 3 + 2] = BOX.zFar + r() * (BOX.zNear - BOX.zFar)
+    vel[i * 3 + 1] = -0.4 - r() * 0.5
+    phase[i] = r() * Math.PI * 2
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  const mat = new THREE.PointsMaterial({ color: '#ffffff', size: 0.5, map: discTexture(), transparent: true, opacity: 0, depthWrite: false })
+  const points = new THREE.Points(geo, mat)
+  points.frustumCulled = false
+  points.renderOrder = 4
+  ctx.root.add(points)
+  const midZ = (BOX.zFar + BOX.zNear) / 2
+
+  let last = null
+  return ({ progress, time }) => {
+    const dt = last == null ? 0 : Math.min(time - last, 0.1)
+    last = time
+    const e = ctx.shake()
+    mat.opacity = clamp01((progress - 0.3) / 0.4)
+    const drag = Math.exp(-1.6 * dt)
+    for (let i = 0; i < COUNT; i++) {
+      const j = i * 3
+      let [x, y, z] = [pos[j], pos[j + 1], pos[j + 2]]
+      let [vx, vy, vz] = [vel[j], vel[j + 1], vel[j + 2]]
+      if (y <= 0.06 && e < 0.04) continue
+      const p = phase[i]
+      // Round and round about the middle, up while it is shaken, and down slowly.
+      const dz = z - midZ
+      vx += (-dz * 0.35 * e + Math.sin(time * 2.1 + p) * 9 * e) * dt
+      vz += (x * 0.35 * e + Math.cos(time * 1.7 + p * 1.3) * 9 * e) * dt
+      vy += ((3 + Math.sin(time * 1.3 + p) * 4) * e - 1.4) * dt
+      vx *= drag
+      vy *= drag
+      vz *= drag
+      vy = Math.max(vy, -0.9)
+      x += vx * dt
+      y += vy * dt
+      z += vz * dt
+      if (y > BOX.yTop) (y = BOX.yTop), (vy = -Math.abs(vy))
+      if (Math.abs(x) > BOX.x) (x = Math.sign(x) * BOX.x), (vx = -vx)
+      if (z < BOX.zFar || z > BOX.zNear) (z = Math.min(BOX.zNear, Math.max(BOX.zFar, z))), (vz = -vz)
+      if (y < 0.06) (y = 0.06), (vx = vy = vz = 0)
+      pos[j] = x
+      pos[j + 1] = y
+      pos[j + 2] = z
+      vel[j] = vx
+      vel[j + 1] = vy
+      vel[j + 2] = vz
+    }
+    geo.attributes.position.needsUpdate = true
+  }
+}
+
+const EFFECTS = { snowfall, snowcaps, stringLights, windowStars, ice, trees, windowGarlands, globeSnow }
 export const EFFECT_TYPES = Object.keys(EFFECTS)
 
 // Builds the variant's effects that this city allows, and returns one update.
