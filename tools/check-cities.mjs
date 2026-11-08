@@ -15,7 +15,7 @@ import { layoutCities, layoutCapitals, mapPoint, MAP_WIDTH, MAP_HEIGHT } from '.
 // Keep in step with BUILDERS in src/city.js.
 const ITEM_TYPES = ['house', 'tower', 'hill', 'arcade', 'lamp', 'outline']
 // Keep in step with PIECES in src/model.js.
-const MODEL_PIECES = ['profile', 'box', 'wheel', 'ring', 'ball', 'brick']
+const MODEL_PIECES = ['profile', 'box', 'wheel', 'ring', 'ball', 'cylinder', 'brick']
 // Keep in step with EFFECTS in src/effects.js and POST_STEPS in src/post.js.
 const POST_STEPS = ['tiltShift', 'grade', 'paint']
 const EFFECT_TYPES = ['snowfall', 'snowcaps', 'stringLights', 'windowStars', 'ice', 'trees', 'windowGarlands']
@@ -120,11 +120,12 @@ for (const city of [...CITIES, ...MOTIFS]) {
       part.pieces.forEach((piece, ki) => {
         const kw = `${pw} piece ${ki} (${piece.kind})`
         if (!MODEL_PIECES.includes(piece.kind)) return fail(kw, `kind must be one of ${MODEL_PIECES.join(', ')}`)
-        if (!HEX.test(piece.tint ?? '')) fail(kw, 'tint must be a #rrggbb colour')
+        if (!HEX.test(piece.tint ?? piece.glow ?? '')) fail(kw, 'tint must be a #rrggbb colour')
         if (piece.at !== undefined && !vec(piece.at)) fail(kw, 'at must be [x, y, z]')
         if (piece.kind === 'profile' && (!Array.isArray(piece.points) || piece.points.length < 3 || !finite(piece.depth))) fail(kw, 'needs points and a depth')
         if (piece.kind === 'box' && !vec(piece.size)) fail(kw, 'size must be [x, y, z]')
-        if (['wheel', 'ring', 'ball'].includes(piece.kind) && !finite(piece.radius)) fail(kw, 'needs a radius')
+        if (['wheel', 'ring', 'ball', 'cylinder'].includes(piece.kind) && !finite(piece.radius)) fail(kw, 'needs a radius')
+        if (piece.kind === 'cylinder' && !finite(piece.height)) fail(kw, 'needs a height')
       })
     })
   }

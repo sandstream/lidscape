@@ -4,5 +4,6 @@
 
 import { formula1 } from './formula1.js'
 import { bricks } from './bricks.js'
+import { snowLantern } from './lantern.js'
 
-export const MOTIFS = [formula1, bricks]
+export const MOTIFS = [formula1, bricks, snowLantern]

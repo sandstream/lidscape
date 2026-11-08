@@ -17,12 +17,6 @@ const STAND = '#8c8ea6'
 const STEEL = '#5d6273'
 const FAR = '#4d5272'
 
-const LABELS = {
-  gantry: { name: { sv: 'Startljusen', en: 'Start lights' }, note: { sv: 'Loppet startar när ljusen släcks', en: 'The race starts when the lights go out' } },
-  stand: { name: { sv: 'Läktaren', en: 'Grandstand' }, note: { sv: 'Fullsatt till nattloppet', en: 'Full for the night race' } },
-}
-const labelled = (label, items) => [items].flat().map((item) => ({ ...item, label }))
-
 // The car's nose points to -x. The model turns it towards the viewer, as in
 // the reference photograph. Lengths: front wing tip to rear wing, about 21.
 const FRONT_AXLE = -6
@@ -296,11 +290,11 @@ export const formula1 = {
     },
     {
       z: -52,
-      items: [...labelled(LABELS.stand, grandstand(-46, -19)), ...labelled(LABELS.stand, grandstand(19, 46))],
+      items: [...grandstand(-46, -19), ...grandstand(19, 46)],
     },
     {
       z: -40,
-      items: labelled(LABELS.gantry, gantry()),
+      items: gantry(),
     },
     {
       z: -17,

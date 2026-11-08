@@ -778,7 +778,7 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {} } 
     glow.intensity = lightLevel * 6
     mirror.material.uniforms.time.value = time
     for (const st of streaks) st.mesh.scale.x = 0.5 + 0.5 * Math.sin(time * st.speed + st.phase) ** 2
-    model?.update(progress)
+    model?.update(progress, time)
     updateEffects({ progress, lights, lightLevel, time })
   }
 
