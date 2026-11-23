@@ -84,3 +84,24 @@ test('the release check rejects executables for another platform or architecture
     await rm(fixture, { recursive: true, force: true })
   }
 })
+
+test('the app icon compiles to an asset catalog under the name Info.plist gives', {
+  skip: process.platform !== 'darwin' && 'actool runs on macOS',
+}, async () => {
+  const app = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+  const out = await mkdtemp(join(tmpdir(), 'lidscape-appicon-'))
+  try {
+    const partial = join(out, 'partial.plist')
+    execFileSync('xcrun', ['actool', join(app, 'design/AppIcon.icon'), '--compile', out,
+      '--platform', 'macosx', '--minimum-deployment-target', '14.4', '--app-icon', 'AppIcon',
+      '--output-partial-info-plist', partial, '--output-format', 'human-readable-text'])
+    assert.ok((await readFile(join(out, 'Assets.car'))).length > 0)
+    const named = execFileSync('plutil', ['-extract', 'CFBundleIconName', 'raw', partial], { encoding: 'utf8' }).trim()
+    const info = execFileSync('plutil', ['-extract', 'CFBundleIconName', 'raw', join(app, 'src-tauri/Info.plist')], { encoding: 'utf8' }).trim()
+    assert.equal(info, named)
+    const files = JSON.parse(await readFile(join(app, 'src-tauri/tauri.conf.json'), 'utf8')).bundle.macOS.files
+    assert.equal(files['Resources/Assets.car'], 'target/appicon/Assets.car')
+  } finally {
+    await rm(out, { recursive: true, force: true })
+  }
+})

@@ -4,6 +4,10 @@
 <dict>
   <key>NSCameraUsageDescription</key>
   <string>Lidscape follows your head and hands, so that the city moves as if behind a window. The picture stays on your Mac.</string>
+  <!-- The icon in Resources/Assets.car, compiled from design/AppIcon.icon by
+       scripts/stage.sh. Without it, macOS 26 and later put icon.icns on a light plate. -->
+  <key>CFBundleIconName</key>
+  <string>AppIcon</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.4</string>
   <!-- The web view follows the Mac's language only among the languages listed

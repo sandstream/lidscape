@@ -13,6 +13,16 @@ mkdir -p src-tauri/binaries
 MINIMUM_MACOS_VERSION=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["bundle"]["macOS"]["minimumSystemVersion"])')
 xcrun swiftc -target "arm64-apple-macosx$MINIMUM_MACOS_VERSION" -O "$ROOT/bridge/LidBridge.swift" -o src-tauri/binaries/lid-bridge-aarch64-apple-darwin
 sh "$ROOT/screensaver/build.sh"
+# macOS 26 and later put an icon without an asset catalog on a light plate.
+# Compile the Icon Composer file to Assets.car. icon.icns stays as the fallback.
+# actool runs in a shared helper process, so give it absolute paths.
+ICON_OUT="$PWD/src-tauri/target/appicon"
+rm -rf "$ICON_OUT"
+mkdir -p "$ICON_OUT"
+xcrun actool "$PWD/design/AppIcon.icon" --compile "$ICON_OUT" --platform macosx \
+  --minimum-deployment-target "$MINIMUM_MACOS_VERSION" --app-icon AppIcon \
+  --output-partial-info-plist "$ICON_OUT/partial.plist" --output-format human-readable-text > /dev/null
+test -s "$ICON_OUT/Assets.car"
 WALLPAPER_OUT="$PWD/src-tauri/target/wallpaper"
 mkdir -p "$WALLPAPER_OUT"
 rm -rf "$WALLPAPER_OUT/Lidscape Wallpaper.app"
@@ -42,4 +52,4 @@ if [ "${LIDSCAPE_NOTARIZE_WALLPAPER:-0}" = 1 ]; then
   trap - EXIT HUP INT TERM
 fi
 rm -rf "$WALLPAPER_OUT/Lidscape Wallpaper.app"
-echo "Staged web/, lid bridge, screen saver, and wallpaper host archive"
+echo "Staged web/, lid bridge, app icon, screen saver, and wallpaper host archive"
