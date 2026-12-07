@@ -803,7 +803,9 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {}, m
   }
 
   let lastTime = null
-  function update(progress, lights, time) {
+  // ambient is the clock for motion that runs by itself; it stands still with
+  // Reduce Motion (src/motion.js). time still drives the puppet spring.
+  function update(progress, lights, time, ambient = time) {
     const lightLevel = lights * clamp01((progress - 0.45) / 0.45)
     const dt = lastTime === null ? 1 : Math.max(0, time - lastTime)
     lastTime = time
@@ -820,7 +822,7 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {}, m
       } else {
         layer.pivot.rotation.x = -(1 - lp) * Math.PI / 2
       }
-      paintWindows(layer.win, lightLevel, time)
+      paintWindows(layer.win, lightLevel, ambient)
 
       if (layer.vehicle) {
         const { def: v, group, win } = layer.vehicle
@@ -828,7 +830,7 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {}, m
         const eased = 1 - Math.pow(1 - tp, 3)
         group.visible = tp > 0
         group.position.x = v.from + (v.to - v.from) * eased
-        paintWindows(win, lights * tp, time)
+        paintWindows(win, lights * tp, ambient)
       }
     }
 
@@ -837,9 +839,9 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {}, m
     moon.material.opacity = night * (1 - flight)
     streakMat.opacity = lightLevel * 0.35 * (1 - flight)
     glow.intensity = lightLevel * 6
-    mirror.material.uniforms.time.value = time
-    for (const st of streaks) st.mesh.scale.x = 0.5 + 0.5 * Math.sin(time * st.speed + st.phase) ** 2
-    updateEffects({ progress, lights, lightLevel, time })
+    mirror.material.uniforms.time.value = ambient
+    for (const st of streaks) st.mesh.scale.x = 0.5 + 0.5 * Math.sin(ambient * st.speed + st.phase) ** 2
+    updateEffects({ progress, lights, lightLevel, time: ambient })
   }
 
   // What the ray hits first, card by card from the front: a landmark's label, or

@@ -12,6 +12,7 @@ import { buildPost } from './post.js'
 import { setOffAxis } from './offaxis.js'
 import { lidProgressForAngle } from './lid.js'
 import { local, pickLang } from './lang/index.js'
+import { ambientTime, reducedMotion } from './motion.js'
 
 const SCREEN_H = 19.5
 const EYE = { x: 0, y: 1.5, z: 55 }
@@ -101,6 +102,7 @@ let progress = 1
 // copy, so the swap shows no change. The copy is captured from the canvas, since
 // WebKit snapshots often miss WebGL.
 let held = params.get('hold') === '1'
+const motion = reducedMotion(window)
 let captureRequested = null
 window.lidscapeSaverCapture = (id) => {
   if (!held || typeof id !== 'string') return false
@@ -154,7 +156,8 @@ function frame(now) {
   const target = lid.connected && lid.progress != null ? lid.progress : 1
   progress = held ? 1 : progress + (target - progress) * (1 - Math.exp(-dt * 6))
   post.update(settings, progress)
-  city.update(progress, 1, held ? 0 : clock.elapsedTime)
+  const time = held ? 0 : clock.elapsedTime
+  city.update(progress, 1, time, ambientTime(time, motion.reduce))
   if (!lowQuality) city.renderReflection(renderer, camera)
   composer.render()
   if (captureRequested !== null) {
