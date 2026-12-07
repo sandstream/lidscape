@@ -13,6 +13,7 @@ import { VARIANTS, findVariant } from './variants/index.js'
 import { buildPost } from './post.js'
 import { allows } from './traits.js'
 import { setOffAxis } from './offaxis.js'
+import { ambientTime, pointerEye, reducedMotion, stepFlight } from './motion.js'
 import { connectLid } from './lid.js'
 import { createTracker } from './tracking.js'
 import { LANGUAGES, pickLang, local } from './lang/index.js'
@@ -93,8 +94,8 @@ for (const s of allSettings) {
 }
 // Movement is a URL choice while Push puppet is a prototype (docs/superpowers/specs/2026-10-30-movement-research.md).
 const movement = params.get('movement') === 'puppet' ? 'puppet' : 'popup'
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
-const city = buildCity(cityDef, scene, -SCREEN_H / 2, { variant, settings, movement, reduceMotion })
+const motion = reducedMotion(window)
+const city = buildCity(cityDef, scene, -SCREEN_H / 2, { variant, settings, movement, reduceMotion: motion.reduce })
 const worldMap = buildWorldMap(scene, CITIES)
 let flight = params.get('view') === 'map' ? 1 : 0
 let flightTarget = params.has('enter') ? 0 : flight
@@ -728,21 +729,18 @@ function frame() {
 
   // With the camera on, the head alone moves the view; it rests while calibrating
   // or when the face is lost. Without it, the pointer stands in for the head.
+  // With Reduce Motion the pointer does not move the view (src/motion.js).
   const targetEye = input.cameraOn
     ? headEye() ?? DEFAULT_EYE
-    : {
-        x: (input.pointer.x - 0.5) * 18 * (1 - flight * 0.82),
-        y: DEFAULT_EYE.y + (0.5 - input.pointer.y) * 10 * (1 - flight * 0.82),
-        z: DEFAULT_EYE.z,
-      }
-  eye.x += (targetEye.x - eye.x) * k(8)
-  eye.y += (targetEye.y - eye.y) * k(8)
-  eye.z += (targetEye.z - eye.z) * k(8)
+    : pointerEye(input.pointer, flight, DEFAULT_EYE, motion.reduce)
+  const eyeRate = motion.reduce && !input.cameraOn ? 1 : k(8)
+  eye.x += (targetEye.x - eye.x) * eyeRate
+  eye.y += (targetEye.y - eye.y) * eyeRate
+  eye.z += (targetEye.z - eye.z) * eyeRate
 
   setOffAxis(camera, eye, screenW, SCREEN_H)
   if (flight !== flightTarget) {
-    const step = dt / 2.6
-    flight = Math.abs(flightTarget - flight) <= step ? flightTarget : flight + Math.sign(flightTarget - flight) * step
+    flight = stepFlight(flight, flightTarget, dt, motion.reduce)
     if (flight === 0) setMapUrl(false)
   }
   if (document.body.classList.contains('map-view') !== (flight >= 0.5)) refreshMapUi()
@@ -753,7 +751,7 @@ function frame() {
   city.root.position.copy(cityHome).lerp(smallBook, cityMove)
   city.root.scale.setScalar(1 - cityMove * 0.978)
   city.root.visible = flight < 0.5
-  mapZoom += (mapZoomTarget - mapZoom) * k(10)
+  mapZoom += (mapZoomTarget - mapZoom) * (motion.reduce ? 1 : k(10))
   worldMap.root.position.copy(smallBook).lerp(mapHome, mapMove)
   worldMap.root.position.x += mapPan.x * mapMove
   worldMap.root.position.y += mapPan.y * mapMove
@@ -761,7 +759,7 @@ function frame() {
   worldMap.root.visible = flight >= 0.5
   city.setReflections(flight === 0 && quality !== 'low')
   city.setFlightProgress(cityMove)
-  if (city.root.visible) city.update(progress, lights, time)
+  if (city.root.visible) city.update(progress, lights, time, ambientTime(time, motion.reduce))
   worldMap.update(progress, lights)
   // Tilt-shift focus follows the pointer's height over the scene, so the sharp
   // band sits where you look; elsewhere the setting holds it. Gaze from the
