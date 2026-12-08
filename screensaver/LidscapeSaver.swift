@@ -3,7 +3,7 @@ import ScreenSaver
 import WebKit
 import os
 
-private struct SaverSettings: Codable {
+private struct SaverSettings: Codable, Equatable {
     let city: String
     let theme: String
     let variant: String
@@ -30,6 +30,8 @@ private var sensorLaunchRequestedAt: Date?
 private let sensorLaunchRetryInterval: TimeInterval = 5
 private let firstFrameTimeout: TimeInterval = 15
 private let stalledFrameTimeout: TimeInterval = 5
+private let heldReleaseTimeout: TimeInterval = 2
+private let heldReleaseAttempts = 3
 
 private struct PageRetryState {
     private(set) var delay: TimeInterval = 1
@@ -90,13 +92,13 @@ private final class SensorPing: @unchecked Sendable {
     }
 }
 
-/// The live scene keeps its height and shows more or less at the sides, so the
-/// poster fills the height and crops the sides instead of stretching.
+/// Fill the screen without stretching, even when it is wider than the poster.
 func posterRect(_ image: NSSize, in bounds: NSRect) -> NSRect {
     guard image.width > 0, image.height > 0 else { return bounds }
-    let height = bounds.height
-    let width = height * image.width / image.height
-    return NSRect(x: bounds.midX - width / 2, y: bounds.minY, width: width, height: height)
+    let scale = max(bounds.width / image.width, bounds.height / image.height)
+    let width = image.width * scale
+    let height = image.height * scale
+    return NSRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
 }
 
 final class PosterView: NSView {
@@ -148,6 +150,8 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     private var pageRetry = PageRetryState()
     private var pageURL: URL?
     private var resourcesURL: URL?
+    private var currentNavigation: WKNavigation?
+    private var pageSettings: SaverSettings?
     private var pageLoadStartedAt: Date?
     private var sensorSession: URLSession?
     private var sensorTask: URLSessionWebSocketTask?
@@ -163,10 +167,22 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     /// that frame until the poster goes, so the swap shows no change.
     private var posterIsHeldFrame = false
     private var heldFrameRequested = false
+    private var heldFramePending: (id: String, target: URL)?
+    private var heldFrameCaptureAllowed = true
+    private var heldFrameCaptureFailures = 0
+    private var heldReleaseConfirmed = false
+    private var heldReleaseAttempt: UUID?
+    private var heldReleaseOutstanding: Set<UUID> = []
+    private var heldReleaseBlockedLogged = false
+    private var heldReleaseRequestedAt: TimeInterval?
+    private var heldReleaseFailures = 0
+    private var heldReleaseReloadPending = false
+    private var heldReleaseReloadStarted = false
+    private var heldReleaseNavigation: WKNavigation?
+    private var stopRequested = false
     static var heldFrameDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
         .appendingPathComponent(saverBundleID, isDirectory: true)
         .appendingPathComponent("held-frames", isDirectory: true)
-    private var stopRequested = false
     private var settingsSheet: NSWindow?
     private var cityChoice: NSPopUpButton?
     private var themeChoice: NSPopUpButton?
@@ -268,6 +284,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
         guard !stopRequested else { return }
         super.startAnimation()
         animationActive = true
+        resetHeldRelease()
         refreshPoster()
         if fallbackTimer == nil {
             let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.updateFallback() }
@@ -292,8 +309,11 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     }
 
     override func setFrameSize(_ newSize: NSSize) {
+        let changed = frame.size != newSize
         super.setFrameSize(newSize)
+        if changed { invalidateHeldCapture() }
         guard animationActive else { return }
+        refreshPoster()
         startLiveSceneIfNeeded()
         updateFallback()
     }
@@ -313,7 +333,11 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
         configuration.userContentController.add(WeakFrameHandler(receiver: self), name: "lidscapeFrame")
         configuration.userContentController.add(WeakFrameHandler(receiver: self), name: "lidscapeCapture")
         heldFrameRequested = false
+        heldFramePending = nil
+        heldFrameCaptureAllowed = true
+        heldFrameCaptureFailures = 0
         let settings = loadSettings()
+        pageSettings = settings
         let options: [String: String] = [
             "city": settings.city,
             "theme": settings.theme,
@@ -339,11 +363,13 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
         view.navigationDelegate = self
         view.underPageBackgroundColor = NSColor(red: 0.043, green: 0.086, blue: 0.133, alpha: 1)
         webView = view
+        heldReleaseOutstanding.removeAll()
+        heldReleaseBlockedLogged = false
         addSubview(view)
         addSubview(fallback, positioned: .above, relativeTo: view)
         updateFallback()
         pageLoadStartedAt = Date()
-        view.loadFileURL(page, allowingReadAccessTo: resources)
+        currentNavigation = view.loadFileURL(page, allowingReadAccessTo: resources)
         if !isPreview { startSensor(resources: resources) }
     }
 
@@ -355,7 +381,16 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let webView, message.webView === webView else { return }
         if message.name == "lidscapeCapture" {
-            guard let dataURL = message.body as? String, let target = heldFrameURL() else { return }
+            guard let body = message.body as? [String: Any],
+                  let id = body["id"] as? String, let dataURL = body["data"] as? String,
+                  let pending = heldFramePending, pending.id == id else { return }
+            heldFramePending = nil
+            guard let pageSettings, pageSettings == loadSettings(), pending.target == heldFrameURL() else {
+                if heldFrameCaptureAllowed { heldFrameRequested = false }
+                return
+            }
+            heldFrameCaptureFailures = 0
+            let target = pending.target
             DispatchQueue.global(qos: .utility).async {
                 if Self.saveHeldFrame(dataURL, to: target) { Self.pruneHeldFrames(keeping: target) }
             }
@@ -368,8 +403,11 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     /// One saved frame per screen size, settings, and build. The page's code is part
     /// of the key, because a changed scene must not show an old frame.
     func heldFrameURL() -> URL? {
+        heldFrameURL(for: loadSettings())
+    }
+
+    private func heldFrameURL(for settings: SaverSettings) -> URL? {
         guard let directory = Self.heldFrameDirectory, bounds.width >= 1, bounds.height >= 1 else { return nil }
-        let settings = loadSettings()
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         let page = Bundle(for: Self.self).url(forResource: "saver", withExtension: "js", subdirectory: "web")
         let attributes = page.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path) }
@@ -414,16 +452,32 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     }
 
     private func noteRenderedFrame(now: Date) {
+        // Frames from the previous page must not cancel a scheduled reload.
+        guard !heldReleaseReloadPending else { return }
         if lastRenderSeen == nil {
             saverLog.notice("first rendered frame")
             pageRetry.cancel()
         }
         // Save this screen's held frame once, while the page still holds it.
-        if !posterIsHeldFrame, !heldFrameRequested {
+        if heldFrameCaptureAllowed, !posterIsHeldFrame, !heldFrameRequested,
+           let pageSettings, pageSettings == loadSettings(),
+           let target = heldFrameURL(), let webView {
             heldFrameRequested = true
-            webView?.evaluateJavaScript("window.lidscapeSaverCapture?.()") { _, _ in }
+            let id = UUID().uuidString
+            heldFramePending = (id, target)
+            let script = "(() => { if (typeof window.lidscapeSaverCapture !== 'function') return false; return window.lidscapeSaverCapture('\(id)') === true; })()"
+            webView.evaluateJavaScript(script) { [weak self, weak webView] result, error in
+                guard let self, let webView, self.animationActive, self.webView === webView,
+                      self.heldFramePending?.id == id else { return }
+                guard error != nil || result as? Bool != true else { return }
+                self.heldFramePending = nil
+                self.heldFrameCaptureFailures += 1
+                if self.heldFrameCaptureAllowed && self.heldFrameCaptureFailures < 3 {
+                    self.heldFrameRequested = false
+                }
+            }
         }
-        if lastRenderSeen.map({ now.timeIntervalSince($0) < 0.75 }) != true {
+        if lastRenderSeen.map({ (0..<0.75).contains(now.timeIntervalSince($0)) }) != true {
             renderStartedAt = now
         }
         lastRenderSeen = now
@@ -431,26 +485,90 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
         updateFallback()
     }
 
-    private func updateFallback() {
-        let now = Date()
+    private func updateFallback(now: Date = Date(), uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        if let pending = heldFramePending, pending.target != heldFrameURL() { invalidateHeldCapture() }
         let isLive = lastRenderSeen.map { now.timeIntervalSince($0) < 0.75 } == true
             && renderStartedAt.map { now.timeIntervalSince($0) >= 1 } == true
         let shouldShow = showsThumbnail || !isLive
-        if let fallbackView, (!fallbackView.isHidden && !fallbackView.fading) != shouldShow {
-            saverLog.debug("fallback visible=\(shouldShow)")
-            if shouldShow {
+        if let fallbackView {
+            if shouldShow && (fallbackView.isHidden || fallbackView.fading) {
                 fallbackView.isHidden = false
-            } else {
-                // A held frame matches the live picture exactly, so it can go at once.
+            } else if !shouldShow && !fallbackView.isHidden && !fallbackView.fading && heldReleaseConfirmed {
                 if posterIsHeldFrame { fallbackView.isHidden = true } else { fallbackView.fadeOut() }
-                webView?.evaluateJavaScript("window.lidscapeSaverRelease?.()") { _, _ in }
+            } else if !shouldShow && !fallbackView.isHidden && !fallbackView.fading,
+                      animationActive, let webView {
+                requestHeldRelease(webView, uptime: uptime)
             }
         }
         guard animationActive, !showsThumbnail, let view = webView else { return }
         let lastSignal = lastRenderSeen ?? pageLoadStartedAt
         let timeout = lastRenderSeen == nil ? firstFrameTimeout : stalledFrameTimeout
-        if let lastSignal, now.timeIntervalSince(lastSignal) >= timeout {
+        if let lastSignal {
+            let elapsed = now.timeIntervalSince(lastSignal)
+            if elapsed < 0 || elapsed >= timeout { schedulePageReload(view) }
+        }
+    }
+
+    private func resetHeldRelease() {
+        heldReleaseAttempt = nil
+        heldReleaseRequestedAt = nil
+        heldReleaseFailures = 0
+        heldReleaseConfirmed = false
+        heldReleaseReloadPending = false
+        heldReleaseReloadStarted = false
+        heldReleaseNavigation = nil
+    }
+
+    private func invalidateHeldCapture() {
+        heldFramePending = nil
+        if heldFrameCaptureAllowed { heldFrameRequested = false }
+    }
+
+    private func requestHeldRelease(_ view: WKWebView, uptime: TimeInterval) {
+        guard webView === view, !heldReleaseReloadPending else { return }
+        if let requestedAt = heldReleaseRequestedAt {
+            guard uptime - requestedAt >= heldReleaseTimeout else { return }
+            heldReleaseAttempt = nil
+            heldReleaseRequestedAt = nil
+            heldReleaseFailures += 1
+        }
+        if heldReleaseFailures >= heldReleaseAttempts {
+            guard pageURL != nil, resourcesURL != nil else { return }
+            saverLog.error("screen saver release failed; scheduling a page reload")
+            heldReleaseReloadPending = true
             schedulePageReload(view)
+            return
+        }
+        // A timed-out WebKit call may still be pending after navigation.
+        guard heldReleaseOutstanding.count < heldReleaseAttempts else {
+            if !heldReleaseBlockedLogged {
+                heldReleaseBlockedLogged = true
+                saverLog.error("screen saver release is waiting for unanswered WebKit calls")
+            }
+            return
+        }
+        let attempt = UUID()
+        heldFrameCaptureAllowed = false
+        heldReleaseAttempt = attempt
+        heldReleaseRequestedAt = uptime
+        heldReleaseOutstanding.insert(attempt)
+        let script = "(() => { if (typeof window.lidscapeSaverRelease !== 'function') return false; window.lidscapeSaverRelease(); return true; })()"
+        view.evaluateJavaScript(script) { [weak self, weak view] result, error in
+            guard let self else { return }
+            self.heldReleaseOutstanding.remove(attempt)
+            if self.heldReleaseOutstanding.count < heldReleaseAttempts { self.heldReleaseBlockedLogged = false }
+            guard let view, self.animationActive, self.webView === view,
+                  self.heldReleaseAttempt == attempt, !self.heldReleaseReloadPending else { return }
+            self.heldReleaseAttempt = nil
+            self.heldReleaseRequestedAt = nil
+            guard error == nil, result as? Bool == true else {
+                self.heldReleaseFailures += 1
+                saverLog.warning("screen saver release was not confirmed")
+                return
+            }
+            self.heldReleaseConfirmed = true
+            self.heldReleaseFailures = 0
+            self.updateFallback()
         }
     }
 
@@ -480,6 +598,9 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
 
     override func stopAnimation() {
         animationActive = false
+        heldFramePending = nil
+        heldFrameCaptureAllowed = false
+        resetHeldRelease()
         fallbackTimer?.invalidate()
         fallbackTimer = nil
         lastRenderSeen = nil
@@ -488,6 +609,8 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
         pageRetry.markHealthy()
         pageURL = nil
         resourcesURL = nil
+        currentNavigation = nil
+        pageSettings = nil
         pageLoadStartedAt = nil
         fallbackView?.removeFromSuperview()
         fallbackView = nil
@@ -497,6 +620,8 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
         webView?.stopLoading()
         webView?.removeFromSuperview()
         webView = nil
+        heldReleaseOutstanding.removeAll()
+        heldReleaseBlockedLogged = false
         sensorActive = false
         sensorHeartbeatTimer?.invalidate()
         sensorHeartbeatTimer = nil
@@ -572,6 +697,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
                 settingsError?.stringValue = swedish ? "Inställningarna kunde inte sparas." : "The settings could not be saved."
                 return
             }
+            invalidateHeldCapture()
             refreshPoster()
             closeConfiguration()
         } catch {
@@ -580,7 +706,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     }
 
     private func refreshPoster() {
-        let settings = loadSettings()
+        let settings = pageSettings ?? loadSettings()
         let options = loadOptions()
         let themeIsValid = options.themes.contains { $0.id == settings.theme }
         let cityIsValid = options.cities.contains { $0.id == settings.city }
@@ -593,7 +719,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
         let bundle = Bundle(for: Self.self)
         let url = bundle.url(forResource: name, withExtension: "png")
             ?? bundle.url(forResource: "poster", withExtension: "png")
-        let held = showsThumbnail ? nil : heldFrameURL().flatMap { NSImage(contentsOf: $0) }
+        let held = showsThumbnail ? nil : heldFrameURL(for: settings).flatMap { NSImage(contentsOf: $0) }
         posterIsHeldFrame = held != nil
         poster = held ?? url.flatMap { NSImage(contentsOf: $0) }
         fallbackView?.image = poster
@@ -742,6 +868,12 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard self.webView === webView else { return }
+        if let currentNavigation, navigation !== currentNavigation { return }
+        if heldReleaseReloadPending {
+            guard heldReleaseReloadStarted, navigation === heldReleaseNavigation else { return }
+        }
+        currentNavigation = navigation
+        resetHeldRelease()
         pageRetry.cancel()
         if let lastLidAngle { sendLidAngle(lastLidAngle) }
     }
@@ -752,12 +884,29 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
         renderStartedAt = nil
         fallbackView?.isHidden = false
         guard let retry = pageRetry.schedule() else { return }
+        invalidateHeldCapture()
+        heldReleaseAttempt = nil
+        heldReleaseRequestedAt = nil
+        heldReleaseConfirmed = false
+        if heldReleaseReloadPending {
+            heldReleaseReloadStarted = false
+            heldReleaseNavigation = nil
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + retry.delay) { [weak self, weak view] in
             guard let self, let view, self.webView === view,
                   let page = self.pageURL, let resources = self.resourcesURL,
                   self.pageRetry.begin(generation: retry.generation) else { return }
             self.pageLoadStartedAt = Date()
-            view.loadFileURL(page, allowingReadAccessTo: resources)
+            self.heldFrameRequested = false
+            self.heldFramePending = nil
+            self.heldFrameCaptureAllowed = true
+            self.heldFrameCaptureFailures = 0
+            let navigation = view.loadFileURL(page, allowingReadAccessTo: resources)
+            self.currentNavigation = navigation
+            if self.heldReleaseReloadPending {
+                self.heldReleaseReloadStarted = true
+                self.heldReleaseNavigation = navigation
+            }
         }
     }
 
@@ -767,11 +916,15 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if let currentNavigation, navigation !== currentNavigation { return }
+        if heldReleaseReloadPending && (!heldReleaseReloadStarted || navigation !== heldReleaseNavigation) { return }
         saverLog.error("screen saver page did not load: \(error.localizedDescription)")
         schedulePageReload(webView)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if let currentNavigation, navigation !== currentNavigation { return }
+        if heldReleaseReloadPending && (!heldReleaseReloadStarted || navigation !== heldReleaseNavigation) { return }
         saverLog.error("screen saver page failed: \(error.localizedDescription)")
         schedulePageReload(webView)
     }
