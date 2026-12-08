@@ -4,6 +4,7 @@ dist/
 *.png
 !docs/*.png
 !app/design/icon.png
+!app/design/AppIcon.icon/Assets/*.png
 !app/src-tauri/icons/*.png
 .playwright-mcp/
 .kit-triage.jsonl
