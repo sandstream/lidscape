@@ -14,6 +14,7 @@ import { VARIANTS, findVariant } from './variants/index.js'
 import { buildPost } from './post.js'
 import { allows } from './traits.js'
 import { setOffAxis } from './offaxis.js'
+import { ambientTime, reducedMotion, stepFlight } from './motion.js'
 import { connectLid } from './lid.js'
 import { connectTilt } from './tilt.js'
 import { createShake, connectShake } from './shake.js'
@@ -105,7 +106,10 @@ for (const s of allSettings) {
 // Shaking the phone or the mouse stirs the snow in the snow globe.
 const shake = createShake()
 if (variant) connectShake(shake)
-const city = buildCity(cityDef, scene, -SCREEN_H / 2, { variant, settings, shake: () => shake.energy })
+// Movement is a URL choice while Push puppet is a prototype (docs/superpowers/specs/2026-10-30-movement-research.md).
+const movement = params.get('movement') === 'puppet' ? 'puppet' : 'popup'
+const motion = reducedMotion(window)
+const city = buildCity(cityDef, scene, -SCREEN_H / 2, { variant, settings, shake: () => shake.energy, movement, reduceMotion: motion.reduce })
 const worldMap = buildWorldMap(scene, CITIES)
 let flight = params.get('view') === 'map' ? 1 : 0
 let flightTarget = params.has('enter') ? 0 : flight
@@ -960,12 +964,15 @@ function frame() {
   // With the camera on, the head alone moves the view; it rests while calibrating
   // or when the face is lost. The tilt then only opens and closes the book.
   // Without the camera, the pointer or the sideways tilt stands in for the head.
+  // With Reduce Motion the pointer does not move the view (src/motion.js). The
+  // tilt still does, because the reader moves it.
   const cameraSteers = input.cameraOn || cameraStarting || cameraPaused
+  const pointer = motion.reduce ? { x: 0.5, y: 0.5 } : input.pointer
   const sourceEye = input.cameraOn
     ? headEye() ?? DEFAULT_EYE
     : {
-        x: (tilt.connected ? (cameraSteers ? 0 : tilt.side / 2) : input.pointer.x - 0.5) * 18,
-        y: DEFAULT_EYE.y + (0.5 - input.pointer.y) * 10,
+        x: (tilt.connected ? (cameraSteers ? 0 : tilt.side / 2) : pointer.x - 0.5) * 18,
+        y: DEFAULT_EYE.y + (0.5 - pointer.y) * 10,
         z: DEFAULT_EYE.z,
       }
   // In the world map the eye rests in front of the map.
@@ -974,25 +981,25 @@ function frame() {
     y: DEFAULT_EYE.y + (sourceEye.y - DEFAULT_EYE.y) * (1 - flight),
     z: DEFAULT_EYE.z + (sourceEye.z - DEFAULT_EYE.z) * (1 - flight),
   }
-  eye.x += (targetEye.x - eye.x) * k(8)
-  eye.y += (targetEye.y - eye.y) * k(8)
-  eye.z += (targetEye.z - eye.z) * k(8)
+  const eyeRate = motion.reduce && !input.cameraOn && !tilt.connected ? 1 : k(8)
+  eye.x += (targetEye.x - eye.x) * eyeRate
+  eye.y += (targetEye.y - eye.y) * eyeRate
+  eye.z += (targetEye.z - eye.z) * eyeRate
 
   setOffAxis(camera, eye, screenW, SCREEN_H)
   if (flight !== flightTarget) {
-    const step = dt / 2.6
-    flight = Math.abs(flightTarget - flight) <= step ? flightTarget : flight + Math.sign(flightTarget - flight) * step
+    flight = stepFlight(flight, flightTarget, dt, motion.reduce)
     if (flight === 0) {
       setMapUrl(false)
       resumeCamera()
     }
   }
   if (document.body.classList.contains('map-view') !== (flight >= 0.5)) refreshMapUi()
-  mapZoom += (mapZoomTarget - mapZoom) * k(10)
+  mapZoom += (mapZoomTarget - mapZoom) * (motion.reduce ? 1 : k(10))
   placeFlight()
   city.setReflections(flight === 0 && quality !== 'low')
   shake.update(dt)
-  if (city.root.visible) city.update(progress, lights, time)
+  if (city.root.visible) city.update(progress, lights, time, ambientTime(time, motion.reduce))
   // Tilt-shift focus follows the pointer's height over the scene, so the sharp
   // band sits where you look; elsewhere the setting holds it. Gaze from the
   // webcam is too rough for this, the pointer is not.
