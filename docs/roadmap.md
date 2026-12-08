@@ -10,7 +10,7 @@
 | iPhone motion screen saver | Planned. The paper scene responds to phone tilt in a full-screen app. |
 | iPhone Lock Screen image | Planned. Export a still image or short Live Photo from Lidscape. |
 | Desktop wallpaper | Partial. Installation, separate settings, the Lock Screen, and removal passed a real Mac test. Updates and power behavior remain. |
-| Separate menus for other motifs | Planned. |
+| Separate menus for other motifs | Partial. Two motifs are built: a paper Formula 1 car and a brick car. The scene menu and the map panel list cities and motifs in separate groups. The wallpaper settings list only cities. |
 
 See [the world map design](superpowers/specs/2026-10-27-world-map-design.md).
 The world map is available only in the app. The screen saver shows a city.
@@ -61,4 +61,9 @@ The world map is available only in the app. The screen saver shows a city.
 
 ### Other motifs
 
-- Add a separate menu for scenes such as a car or a teddy bear. Keep them outside the world map.
+- Motifs live in `src/motifs/` and use the same layers as cities. They have no coordinates and no card on the map. `node tools/check-cities.mjs` checks them.
+- A motif flies to the middle of the world map and back, because it has no card there.
+- The first motif is a Formula 1 car at a night race, in paper. It carries no team badge, number or sponsor marks.
+- The brick car is the same car built from generic toy bricks. It builds in numbered steps from an exploded view, as in building instructions (`steps: true` in `src/model.js`). The bricks have no maker's name on the studs.
+- A motif can also load an LDraw model, with real brick shapes from the LDraw parts library (CC BY). Every brick then comes apart on its own, in the file's step order. Pack a model with `node tools/ldraw-pack.mjs`, put it in the untracked `local/` folder, and open `?city=bricks&ldraw=local/<name>.mpd`. A copy of a commercial set stays in `local/` and is never committed.
+- Add motifs to the wallpaper and screen saver settings. Add a teddy bear and other motifs.

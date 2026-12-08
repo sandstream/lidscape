@@ -200,6 +200,20 @@ export function buildWorldMap(scene, cities) {
     dotHitMeshes.push(hits)
   }
 
+  // The map fades in around a city's small book while the city shrinks into it.
+  const materials = new Set()
+  root.traverse((object) => { if (object.material) materials.add(object.material) })
+  for (const material of materials) material.userData.base = { opacity: material.opacity, transparent: material.transparent }
+  let opacity = 1
+  function setOpacity(value) {
+    if (value === opacity) return
+    opacity = value
+    for (const material of materials) {
+      material.opacity = material.userData.base.opacity * value
+      material.transparent = material.userData.base.transparent || value < 1
+    }
+  }
+
   function update(progress, lights) {
     const foldAngle = (1 - progress) * 1.47
     leftPage.rotation.y = foldAngle
@@ -231,5 +245,5 @@ export function buildWorldMap(scene, cities) {
     return null
   }
 
-  return { root, leftPage, rightPage, update, pick, cityMarkers, capitalCount: remaining.length }
+  return { root, leftPage, rightPage, update, pick, setOpacity, cityMarkers, capitalCount: remaining.length }
 }

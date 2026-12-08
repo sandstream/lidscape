@@ -17,6 +17,28 @@ export function createTracker({ screenHeight, vision = { FilesetResolver, FaceLa
   // example because it was unplugged or another app stopped it.
   const state = { eye: null, gesture: null, running: false, camera: null, stalled: false }
   let video, face, hand, stream, frameHandle
+  // The models are about 11 MB. They load once, beside the camera, and stay
+  // loaded when the camera stops, so the next start is quick.
+  let models = null
+  function loadModels() {
+    models ??= (async () => {
+      const files = await vision.FilesetResolver.forVisionTasks(WASM)
+      return Promise.all([
+        vision.FaceLandmarker.createFromOptions(files, {
+          baseOptions: { modelAssetPath: FACE_MODEL, delegate: 'GPU' },
+          runningMode: 'VIDEO',
+          numFaces: 1,
+        }),
+        vision.HandLandmarker.createFromOptions(files, {
+          baseOptions: { modelAssetPath: HAND_MODEL, delegate: 'GPU' },
+          runningMode: 'VIDEO',
+          numHands: 1,
+        }),
+      ])
+    })()
+    models.catch(() => { models = null })
+    return models
+  }
   let lastTime = -1
   let lastFrameAt = 0
   let frames = 0 // pictures the camera has delivered
@@ -95,8 +117,12 @@ export function createTracker({ screenHeight, vision = { FilesetResolver, FaceLa
     })
   }
 
-  // `saved` is the viewer's last choice of camera, or nothing.
-  async function start(saved) {
+  // `saved` is the viewer's last choice of camera, or nothing. `onStage` hears
+  // 'models' when the camera is open and the models are still loading.
+  async function start(saved, onStage = () => {}) {
+    const ready = loadModels()
+    let loaded = false
+    ready.then(() => { loaded = true }, () => {})
     const before = await navigator.mediaDevices.enumerateDevices()
     stream = await open(before.some((d) => d.label) ? pickCamera(before, saved) : null)
     // Before the viewer allowed the camera there were no labels, and macOS gave
@@ -126,19 +152,8 @@ export function createTracker({ screenHeight, vision = { FilesetResolver, FaceLa
     }
     video.requestVideoFrameCallback?.(count)
 
-    const files = await vision.FilesetResolver.forVisionTasks(WASM)
-    ;[face, hand] = await Promise.all([
-      vision.FaceLandmarker.createFromOptions(files, {
-        baseOptions: { modelAssetPath: FACE_MODEL, delegate: 'GPU' },
-        runningMode: 'VIDEO',
-        numFaces: 1,
-      }),
-      vision.HandLandmarker.createFromOptions(files, {
-        baseOptions: { modelAssetPath: HAND_MODEL, delegate: 'GPU' },
-        runningMode: 'VIDEO',
-        numHands: 1,
-      }),
-    ])
+    if (!loaded) onStage('models')
+    ;[face, hand] = await ready
     state.running = true
     state.stalled = false
     lastFrameAt = performance.now()
@@ -151,9 +166,7 @@ export function createTracker({ screenHeight, vision = { FilesetResolver, FaceLa
     state.stalled = false
     cancelAnimationFrame(frameHandle)
     stream?.getTracks().forEach((track) => track.stop())
-    face?.close()
-    hand?.close()
   }
 
-  return { state, start, stop }
+  return { state, start, stop, preload: () => loadModels().catch(() => {}) }
 }

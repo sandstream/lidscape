@@ -4,6 +4,7 @@
 
 import { readdirSync, existsSync, readFileSync } from 'node:fs'
 import { CITIES } from '../src/cities/index.js'
+import { MOTIFS } from '../src/motifs/index.js'
 import { THEMES } from '../src/themes/index.js'
 import { VARIANTS } from '../src/variants/index.js'
 import { TRAITS } from '../src/traits.js'
@@ -13,9 +14,11 @@ import { layoutCities, layoutCapitals, mapPoint, MAP_WIDTH, MAP_HEIGHT } from '.
 
 // Keep in step with BUILDERS in src/city.js.
 const ITEM_TYPES = ['house', 'tower', 'hill', 'arcade', 'lamp', 'outline']
+// Keep in step with PIECES in src/model.js.
+const MODEL_PIECES = ['profile', 'box', 'wheel', 'ring', 'ball', 'cylinder', 'brick']
 // Keep in step with EFFECTS in src/effects.js and POST_STEPS in src/post.js.
 const POST_STEPS = ['tiltShift', 'grade', 'paint']
-const EFFECT_TYPES = ['snowfall', 'snowcaps', 'stringLights', 'windowStars', 'ice', 'trees', 'windowGarlands']
+const EFFECT_TYPES = ['snowfall', 'snowcaps', 'stringLights', 'windowStars', 'ice', 'trees', 'windowGarlands', 'globeSnow']
 const HEX = /^#[0-9a-f]{6}$/i
 const errors = []
 const fail = (where, msg) => errors.push(`${where}: ${msg}`)
@@ -71,17 +74,30 @@ for (const f of files) {
   if (!ids.includes(f.replace(/\.js$/, ''))) fail(f, 'file is not listed in src/cities/index.js')
 }
 
+const motifFiles = readdirSync(new URL('../src/motifs/', import.meta.url)).filter((f) => f.endsWith('.js') && f !== 'index.js' && !f.endsWith('.test.js'))
+for (const f of motifFiles) {
+  if (!MOTIFS.some((m) => m.id === f.replace(/\.js$/, ''))) fail(f, 'file is not listed in src/motifs/index.js')
+}
+
+// A motif is built like a city, but it is not a place: it has no coordinates,
+// no research file and no card on the map.
 const seen = new Set()
-for (const city of CITIES) {
+for (const city of [...CITIES, ...MOTIFS]) {
   const at = city.id ?? '(no id)'
+  const motif = MOTIFS.includes(city)
   if (!/^[a-z0-9-]+$/.test(city.id ?? '')) fail(at, 'id must be lower case letters, digits and hyphens')
-  if (seen.has(city.id)) fail(at, 'id is used twice')
+  if (seen.has(city.id)) fail(at, 'id is used twice, by cities or motifs')
   seen.add(city.id)
-  if (!files.includes(`${city.id}.js`)) fail(at, `src/cities/${city.id}.js must hold this city`)
-  if (!existsSync(new URL(`../docs/cities/${city.id}.md`, import.meta.url))) fail(at, `docs/cities/${city.id}.md with sources is missing`)
+  if (motif) {
+    if (city.kind !== 'motif') fail(at, "kind must be 'motif'")
+    if (!motifFiles.includes(`${city.id}.js`)) fail(at, `src/motifs/${city.id}.js must hold this motif`)
+    if ('lat' in city || 'lon' in city) fail(at, 'a motif is not a place; remove lat and lon')
+  }
+  if (!motif && !files.includes(`${city.id}.js`)) fail(at, `src/cities/${city.id}.js must hold this city`)
+  if (!motif && !existsSync(new URL(`../docs/cities/${city.id}.md`, import.meta.url))) fail(at, `docs/cities/${city.id}.md with sources is missing`)
   if (!text(city.name)) fail(at, `name ${TEXT_RULE}`)
-  if (!finite(city.lat) || city.lat < -90 || city.lat > 90) fail(at, 'lat must be a latitude from -90 to 90, with a source in the city research file')
-  if (!finite(city.lon) || city.lon < -180 || city.lon > 180) fail(at, 'lon must be a longitude from -180 to 180, with a source in the city research file')
+  if (!motif && (!finite(city.lat) || city.lat < -90 || city.lat > 90)) fail(at, 'lat must be a latitude from -90 to 90, with a source in the city research file')
+  if (!motif && (!finite(city.lon) || city.lon < -180 || city.lon > 180)) fail(at, 'lon must be a longitude from -180 to 180, with a source in the city research file')
   const research = new URL(`../docs/cities/${city.id}.md`, import.meta.url)
   if (existsSync(research) && !readFileSync(research, 'utf8').includes('Coordinates:')) fail(at, 'source coordinates in the city research file')
   for (const trait of Object.keys(TRAITS)) {
@@ -91,6 +107,28 @@ for (const city of CITIES) {
   for (const key of ['top', 'horizon']) if (!HEX.test(city.sky?.[key] ?? '')) fail(at, `sky.${key} must be a #rrggbb colour`)
   if (!HEX.test(city.floor ?? '')) fail(at, 'floor must be a #rrggbb colour')
   if (!Array.isArray(city.palette) || !city.palette.length || !city.palette.every((c) => HEX.test(c))) fail(at, 'palette must list #rrggbb colours')
+  if (city.model !== undefined) {
+    const mw = `${at} model`
+    const vec = (v) => Array.isArray(v) && v.length === 3 && v.every(finite)
+    if (!vec(city.model.at)) fail(mw, 'at must be [x, y, z]')
+    if (!Array.isArray(city.model.parts) || !city.model.parts.length) fail(mw, 'parts are missing')
+    ;(city.model.parts ?? []).forEach((part, pi) => {
+      const pw = `${mw} part ${pi}`
+      if (!vec(part.from ?? [0, 0, 0]) || !vec(part.spin ?? [0, 0, 0])) fail(pw, 'from and spin must be [x, y, z]')
+      if (part.delay !== undefined && (!finite(part.delay) || part.delay < 0 || part.delay > 1)) fail(pw, 'delay must be from 0 to 1')
+      if (!Array.isArray(part.pieces) || !part.pieces.length) return fail(pw, 'pieces are missing')
+      part.pieces.forEach((piece, ki) => {
+        const kw = `${pw} piece ${ki} (${piece.kind})`
+        if (!MODEL_PIECES.includes(piece.kind)) return fail(kw, `kind must be one of ${MODEL_PIECES.join(', ')}`)
+        if (!HEX.test(piece.tint ?? piece.glow ?? '')) fail(kw, 'tint must be a #rrggbb colour')
+        if (piece.at !== undefined && !vec(piece.at)) fail(kw, 'at must be [x, y, z]')
+        if (piece.kind === 'profile' && (!Array.isArray(piece.points) || piece.points.length < 3 || !finite(piece.depth))) fail(kw, 'needs points and a depth')
+        if (piece.kind === 'box' && !vec(piece.size)) fail(kw, 'size must be [x, y, z]')
+        if (['wheel', 'ring', 'ball', 'cylinder'].includes(piece.kind) && !finite(piece.radius)) fail(kw, 'needs a radius')
+        if (piece.kind === 'cylinder' && !finite(piece.height)) fail(kw, 'needs a height')
+      })
+    })
+  }
   if (!Array.isArray(city.layers) || !city.layers.length) {
     fail(at, 'layers are missing')
     continue
@@ -207,4 +245,4 @@ if (errors.length) {
   console.error(errors.map((e) => `FAIL ${e}`).join('\n'))
   process.exit(1)
 }
-console.log(`OK: languages (${Object.keys(LANGUAGES).join(', ')}), cities (${ids.join(', ')}), themes (${themeIds.join(', ')}), variants (${variantIds.join(', ')})`)
+console.log(`OK: languages (${Object.keys(LANGUAGES).join(', ')}), cities (${ids.join(', ')}), motifs (${MOTIFS.map((m) => m.id).join(', ')}), themes (${themeIds.join(', ')}), variants (${variantIds.join(', ')})`)

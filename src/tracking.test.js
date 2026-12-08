@@ -38,11 +38,13 @@ test('tracking switches to the built-in camera and releases it when stopped', as
   } }
   globalThis.requestAnimationFrame = () => 1
   globalThis.cancelAnimationFrame = () => {}
+  let created = 0
   let closed = 0
+  const model = async () => { created++; return { detectForVideo: () => ({}), close: () => closed++ } }
   const vision = {
     FilesetResolver: { forVisionTasks: async () => ({}) },
-    FaceLandmarker: { createFromOptions: async () => ({ detectForVideo: () => ({}), close: () => closed++ }) },
-    HandLandmarker: { createFromOptions: async () => ({ detectForVideo: () => ({}), close: () => closed++ }) },
+    FaceLandmarker: { createFromOptions: model },
+    HandLandmarker: { createFromOptions: model },
   }
   try {
     const tracker = createTracker({ screenHeight: () => 19.5, vision })
@@ -57,7 +59,13 @@ test('tracking switches to the built-in camera and releases it when stopped', as
     assert.equal(tracker.state.running, false)
     assert.equal(tracker.state.stalled, false)
     assert.deepEqual(stops, ['usb', 'mac'])
-    assert.equal(closed, 2)
+    // The models stay loaded, so the next start does not fetch them again.
+    assert.equal(closed, 0)
+    const stages = []
+    await tracker.start(undefined, (stage) => stages.push(stage))
+    assert.equal(created, 2)
+    assert.deepEqual(stages, [])
+    tracker.stop()
   } finally {
     if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator)
     else delete globalThis.navigator

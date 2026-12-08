@@ -8,13 +8,16 @@ import { buildCity } from './city.js'
 import { buildWorldMap } from './world-map.js'
 import { MAP_WIDTH, MAP_HEIGHT } from './map-layout.js'
 import { CITIES, findCity } from './cities/index.js'
+import { MOTIFS } from './motifs/index.js'
 import { THEMES, findTheme } from './themes/index.js'
 import { VARIANTS, findVariant } from './variants/index.js'
 import { buildPost } from './post.js'
 import { allows } from './traits.js'
 import { setOffAxis } from './offaxis.js'
-import { ambientTime, pointerEye, reducedMotion, stepFlight } from './motion.js'
+import { ambientTime, reducedMotion, stepFlight } from './motion.js'
 import { connectLid } from './lid.js'
+import { connectTilt } from './tilt.js'
+import { createShake, connectShake } from './shake.js'
 import { createTracker } from './tracking.js'
 import { LANGUAGES, pickLang, local } from './lang/index.js'
 import { watchUpdates } from './update.js'
@@ -65,8 +68,16 @@ const scene = new THREE.Scene()
 scene.background = new THREE.Color('#0b1622')
 const camera = new THREE.PerspectiveCamera()
 
+// ?ldraw=local/<name>.mpd swaps a motif's model for an LDraw model kept in the
+// local/ folder, which git does not track. Only that folder is allowed.
+function withLocalModel(def, file) {
+  if (!file || !def.model || !/^local\/[\w.-]+\.mpd$/.test(file)) return def
+  // The local brick model keeps the exploded view with numbered steps.
+  return { ...def, model: { ...def.model, parts: [], steps: true, ldraw: file, ldrawTurn: Math.PI } }
+}
+
 // A city may set its own light; the default is the original lavender dusk.
-const cityDef = findCity(params.get('city'))
+const cityDef = withLocalModel(findCity(params.get('city')), params.get('ldraw'))
 const light = { sky: '#a39be6', ground: '#2a2452', key: '#d6d0ff', keyIntensity: 2.2, keyFrom: [-30, 45, 40], ...cityDef.light }
 scene.add(new THREE.HemisphereLight(light.sky, light.ground, 1.25))
 const moonLight = new THREE.DirectionalLight(light.key, light.keyIntensity)
@@ -92,16 +103,43 @@ for (const s of allSettings) {
   const v = Number(params.get(s.id))
   settings[s.id] = params.has(s.id) && Number.isFinite(v) ? Math.min(s.max, Math.max(s.min, v)) : s.default
 }
+// Shaking the phone or the mouse stirs the snow in the snow globe.
+const shake = createShake()
+if (variant) connectShake(shake)
 // Movement is a URL choice while Push puppet is a prototype (docs/superpowers/specs/2026-10-30-movement-research.md).
 const movement = params.get('movement') === 'puppet' ? 'puppet' : 'popup'
 const motion = reducedMotion(window)
-const city = buildCity(cityDef, scene, -SCREEN_H / 2, { variant, settings, movement, reduceMotion: motion.reduce })
+const city = buildCity(cityDef, scene, -SCREEN_H / 2, { variant, settings, shake: () => shake.energy, movement, reduceMotion: motion.reduce })
 const worldMap = buildWorldMap(scene, CITIES)
 let flight = params.get('view') === 'map' ? 1 : 0
 let flightTarget = params.has('enter') ? 0 : flight
 const cityHome = city.root.position.clone()
 const mapHome = worldMap.root.position.clone()
-const smallBook = new THREE.Vector3(0, 0, -50)
+const MAP_TILT = worldMap.root.rotation.x
+// The flight between the city and the world map zooms through the city's small
+// card on the map: the city shrinks into it, and grows out of it again. The
+// card is MARKER_WIDTH wide; the skyline is about SKYLINE_WIDTH wide.
+// A motif has no card on the map. It flies to an empty card at the map's middle.
+const flightMarker = worldMap.cityMarkers.get(cityDef.id) ?? (() => {
+  const group = new THREE.Group()
+  const pivot = new THREE.Group()
+  group.position.z = 0.09
+  group.add(pivot)
+  worldMap.root.add(group)
+  return { group, pivot, motif: true }
+})()
+const isMotif = cityDef.kind === 'motif'
+const MARKER_WIDTH = 1.68
+const SKYLINE_WIDTH = 36
+const flightParts = {
+  position: new THREE.Vector3(),
+  quaternion: new THREE.Quaternion(),
+  scale: new THREE.Vector3(),
+  still: new THREE.Quaternion(),
+  turn: new THREE.Matrix4(),
+  shrink: new THREE.Matrix4(),
+  inCard: new THREE.Matrix4(),
+}
 let mapZoom = 1
 let mapZoomTarget = 1
 const mapPan = { x: 0, y: 0 }
@@ -109,7 +147,7 @@ city.root.visible = flight < 1
 worldMap.root.visible = flight > 0
 
 // For the console and for tests: window.lidscape.scene and friends.
-window.lidscape = { scene, camera, renderer, worldMap }
+window.lidscape = { scene, camera, renderer, city, worldMap }
 
 const composer = new EffectComposer(renderer)
 composer.addPass(new RenderPass(scene, camera))
@@ -172,18 +210,25 @@ document.getElementById('map-hint').textContent = t.mapHint
 mapInfo.querySelector('a').textContent = t.mapContribute
 document.getElementById('map-progress-label').textContent = t.mapProgress
 const mapCities = document.getElementById('map-cities')
-for (const listedCity of CITIES) {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.textContent = local(listedCity.name, lang)
-  button.addEventListener('click', () => enterCity(listedCity.id))
-  mapCities.append(button)
+for (const [heading, list] of [[t.cities, CITIES], [t.motifs, MOTIFS]]) {
+  if (!list.length) continue
+  const title = document.createElement('span')
+  title.className = 'map-list-title'
+  title.textContent = heading
+  mapCities.append(title)
+  for (const listed of list) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = local(listed.name, lang)
+    button.addEventListener('click', () => enterCity(listed.id))
+    mapCities.append(button)
+  }
 }
 
 function refreshMapUi() {
   const on = flightTarget === 1
   const mapVisible = flight >= 0.5
-  mapToggle.querySelector('.map-toggle-text').textContent = on ? t.mapBack : t.mapOpen
+  mapToggle.querySelector('.map-toggle-text').textContent = on ? (isMotif ? t.mapBackMotif : t.mapBack) : t.mapOpen
   mapToggle.setAttribute('aria-pressed', String(on))
   mapInfo.hidden = !mapVisible
   document.body.classList.toggle('map-view', mapVisible)
@@ -197,19 +242,37 @@ document.getElementById('map-zoom-reset').setAttribute('aria-label', t.mapZoomRe
 
 function clampMapPan() {
   const depth = (DEFAULT_EYE.z - mapHome.z) / DEFAULT_EYE.z
-  const maxX = Math.max(0, (MAP_WIDTH * mapZoomTarget - screenW * depth) / 2)
-  const maxY = Math.max(0, (MAP_HEIGHT * Math.cos(worldMap.root.rotation.x) * mapZoomTarget - SCREEN_H * depth) / 2)
+  // Zoomed in, the map may move until a point halfway to its edge reaches the
+  // middle, also where the map is smaller than the screen, as on a phone.
+  const limit = (size, view) => Math.max(0, (size * mapZoomTarget - view) / 2, size * (mapZoomTarget - 1) / 2)
+  const maxX = limit(MAP_WIDTH, screenW * depth)
+  const maxY = limit(MAP_HEIGHT * Math.cos(MAP_TILT), SCREEN_H * depth)
   mapPan.x = THREE.MathUtils.clamp(mapPan.x, -maxX, maxX)
   mapPan.y = THREE.MathUtils.clamp(mapPan.y, -maxY, maxY)
 }
 
+const MAP_ZOOM_MAX = 6
 function setMapZoom(value) {
-  mapZoomTarget = THREE.MathUtils.clamp(value, 1, 3)
+  mapZoomTarget = THREE.MathUtils.clamp(value, 1, MAP_ZOOM_MAX)
   clampMapPan()
   mapZoomLevel.textContent = `${Math.round(mapZoomTarget * 100)} %`
   document.getElementById('map-zoom-out').disabled = mapZoomTarget <= 1
-  document.getElementById('map-zoom-in').disabled = mapZoomTarget >= 3
+  document.getElementById('map-zoom-in').disabled = mapZoomTarget >= MAP_ZOOM_MAX
   document.getElementById('map-zoom-reset').disabled = mapZoomTarget <= 1 && mapPan.x === 0 && mapPan.y === 0
+}
+
+// Zoom so the map point under the screen point stays where it is, as when you
+// pinch toward Stockholm.
+function zoomMapAt(value, clientX, clientY) {
+  const before = mapZoomTarget
+  setMapZoom(value)
+  const depth = (DEFAULT_EYE.z - mapHome.z) / DEFAULT_EYE.z
+  const x = (clientX / innerWidth - 0.5) * screenW * depth
+  const y = (0.5 - clientY / innerHeight) * SCREEN_H * depth
+  const ratio = mapZoomTarget / before
+  mapPan.x = x - (x - mapPan.x) * ratio
+  mapPan.y = y - (y - mapPan.y) * ratio
+  setMapZoom(mapZoomTarget)
 }
 
 document.getElementById('map-zoom-in').addEventListener('click', () => setMapZoom(mapZoomTarget + 0.5))
@@ -242,8 +305,27 @@ function enterCity(id) {
     return
   }
   flightTarget = 0
+  followView()
   refreshMapUi()
   refreshHud()
+}
+
+// The world map is moved by fingers, the mouse and the lid only. The camera
+// stops there and starts again back in the city; the tilt rests meanwhile.
+let cameraPaused = false
+function followView() {
+  if (flightTarget === 1 && input.cameraOn) {
+    tracker.stop()
+    input.cameraOn = false
+    cameraPaused = true
+  }
+}
+// The camera starts again when the flight back to the city has landed, so its
+// start does not stall the flight.
+function resumeCamera() {
+  if (!cameraPaused || flightTarget !== 0 || flight !== 0) return
+  cameraPaused = false
+  startCamera()
 }
 
 mapToggle.addEventListener('click', () => {
@@ -256,6 +338,7 @@ mapToggle.addEventListener('click', () => {
     setMapZoom(1)
     setMapUrl(true)
   }
+  followView()
   refreshMapUi()
   refreshHud()
 })
@@ -316,9 +399,16 @@ mapLangPicker.addEventListener('change', () => changeLanguage(mapLangPicker.valu
 
 // The city picker reloads the page; the URL carries the choice, so the app can set it too.
 const cityPicker = document.getElementById('city')
-cityPicker.setAttribute('aria-label', t.city)
-for (const c of CITIES) cityPicker.add(new Option(local(c.name, lang), c.id, false, c.id === cityDef.id))
-cityPicker.hidden = CITIES.length < 2
+// Cities and motifs are two groups in one menu: the page shows one of them.
+cityPicker.setAttribute('aria-label', t.scene)
+for (const [heading, list] of [[t.cities, CITIES], [t.motifs, MOTIFS]]) {
+  if (!list.length) continue
+  const group = document.createElement('optgroup')
+  group.label = heading
+  for (const c of list) group.append(new Option(local(c.name, lang), c.id, false, c.id === cityDef.id))
+  cityPicker.append(group)
+}
+cityPicker.hidden = CITIES.length + MOTIFS.length < 2
 cityPicker.addEventListener('change', () => {
   params.set('city', cityPicker.value)
   reloadWithSettings()
@@ -383,6 +473,8 @@ const input = {
 }
 slider.value = input.manual
 mapSlider.value = input.manual
+// True while the camera opens and the models load; the status dots then wait.
+let cameraStarting = false
 
 const tracker = createTracker({ screenHeight: () => SCREEN_H })
 let lastGestureAt = 0
@@ -415,24 +507,59 @@ function recalibrate() {
 }
 
 const lid = connectLid(refreshHud)
+// On a phone, the phone's tilt does what the lid does on a MacBook.
+const tilt = connectTilt((state) => {
+  refreshHud()
+  // A phone has no pointer to move, so the menu closes as soon as the tilt steers.
+  if (!state.connected) return
+  setMenu(false)
+  if (hud.contains(document.activeElement)) document.activeElement.blur()
+  clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => hud.classList.add('idle'), IDLE_MS)
+})
+const tiltBtn = document.getElementById('tilt-btn')
+tiltBtn.addEventListener('click', () => (tilt.connected ? tilt.disconnect() : tilt.enable()))
+// On a phone the menus fold into one button. The menu starts open only when
+// iOS needs a tap to let the tilt steer.
+const menuBtn = document.getElementById('menu-btn')
+const compact = matchMedia('(pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 600px)')
+function setMenu(open) {
+  document.body.classList.toggle('menu-open', open)
+  menuBtn.setAttribute('aria-expanded', String(open))
+  menuBtn.setAttribute('aria-label', open ? t.menuClose : t.menu)
+}
+menuBtn.addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')))
+canvas.addEventListener('pointerdown', () => { if (compact.matches) setMenu(false) })
+setMenu(compact.matches && tilt.needsPermission)
+// The book follows a sensor; the slider, wheel and keys then rest.
+const steered = () => lid.connected || tilt.connected
 window.lidscape.tracker = tracker
 window.lidscape.input = input
 
 function refreshHud() {
-  setStatus('lid', lid.connected ? 'on' : 'off')
-  setStatus('face', !input.cameraOn ? 'off' : tracker.state.eye ? 'on' : 'wait')
-  setStatus('hand', !input.cameraOn ? 'off' : tracker.state.gesture ? 'on' : 'wait')
-  slider.disabled = lid.connected
-  mapSlider.disabled = lid.connected
+  setStatus('lid', steered() ? 'on' : 'off')
+  document.querySelector('[data-source="lid"] .label').textContent = tilt.available && !lid.connected ? t.tilt : t.lid
+  tiltBtn.hidden = !tilt.available || lid.connected || (!tilt.connected && !tilt.needsPermission && !tilt.denied && !tilt.stopped)
+  tiltBtn.disabled = tilt.denied
+  tiltBtn.textContent = tilt.connected ? t.tiltOff : tilt.denied ? t.tiltDenied : t.tiltOn
+  setStatus('face', !input.cameraOn ? (cameraStarting ? 'wait' : 'off') : tracker.state.eye ? 'on' : 'wait')
+  setStatus('hand', !input.cameraOn ? (cameraStarting ? 'wait' : 'off') : tracker.state.gesture ? 'on' : 'wait')
+  slider.disabled = steered()
+  mapSlider.disabled = steered()
+  // With the tilt the map book stays open, so its fold slider has nothing to do.
+  const mapFold = !tilt.connected || lid.connected
+  mapSlider.hidden = !mapFold
+  document.getElementById('map-progress-label').hidden = !mapFold
   if (lid.connected) slider.value = lid.progress ?? slider.value
   if (lid.connected) mapSlider.value = lid.progress ?? mapSlider.value
-  mapLidStatus.textContent = lid.noSensor ? t.hintNoSensor : lid.connected ? t.mapControlsLid : t.mapControlsManual
+  const mapControls = lid.connected ? t.mapControlsLid : tilt.connected ? t.mapControlsTilt : t.mapControlsManual
+  mapLidStatus.textContent = lid.noSensor && !tilt.connected ? t.hintNoSensor : mapControls
   lightsBtn.textContent = input.lightsOn ? t.lightsOff : t.lightsOn
   if (!cameraBtn.disabled && !cameraBtn.dataset.none) cameraBtn.textContent = input.cameraOn ? t.cameraOff : t.cameraOn
   hint.textContent = [
     flightTarget === 1
-      ? lid.connected ? t.mapControlsLid : t.mapControlsManual
-      : lid.noSensor ? t.hintNoSensor : lid.connected ? t.hintLid : t.hintManual,
+      ? mapControls
+      : lid.connected ? t.hintLid : tilt.connected ? t.hintTilt : lid.noSensor ? t.hintNoSensor : t.hintManual,
     flightTarget === 0 && input.cameraOn ? (tracker.state.stalled ? t.cameraStalled : t.hintHand) : '',
     quality === 'low' ? t.hintLowQuality : '',
   ]
@@ -452,10 +579,10 @@ mapSlider.addEventListener('input', () => {
 addEventListener('wheel', (e) => {
   if (flightTarget === 1 && flight > 0.98) {
     e.preventDefault()
-    setMapZoom(mapZoomTarget * Math.exp(-THREE.MathUtils.clamp(e.deltaY, -120, 120) * 0.0012))
+    zoomMapAt(mapZoomTarget * Math.exp(-THREE.MathUtils.clamp(e.deltaY, -120, 120) * 0.0012), e.clientX, e.clientY)
     return
   }
-  if (lid.connected) return
+  if (steered()) return
   input.manual = Math.min(1, Math.max(0, input.manual - e.deltaY * 0.0012))
   slider.value = input.manual
   mapSlider.value = input.manual
@@ -470,13 +597,15 @@ addEventListener('gesturestart', (e) => {
 addEventListener('gesturechange', (e) => {
   if (flightTarget !== 1 || flight < 0.98) return
   e.preventDefault()
-  setMapZoom(gestureStartZoom * e.scale)
+  // On a touch screen the pointer pinch below zooms; this is the Mac trackpad.
+  if (mapTouches.size > 1) return
+  zoomMapAt(gestureStartZoom * e.scale, e.clientX ?? innerWidth / 2, e.clientY ?? innerHeight / 2)
 })
 
 addEventListener('keydown', (e) => {
   if (e.key === 'l') toggleLights()
   if (e.key === 'c') recalibrate()
-  if (lid.connected) return
+  if (steered()) return
   if (e.key === 'ArrowUp') input.manual = Math.min(1, input.manual + 0.05)
   if (e.key === 'ArrowDown') input.manual = Math.max(0, input.manual - 0.05)
   slider.value = input.manual
@@ -491,9 +620,16 @@ let focus = settings[theme.post?.tiltShift?.setting] ?? 0.3
 const labelRay = new THREE.Raycaster()
 let shownLabel = null
 let mapHit = null
+// A finger leaves the pointer where it tapped. The tilt keeps moving the view,
+// so a tap picks its landmark once instead of again on every frame.
+let touchLabel = false
+let labelPicked = false
 function updateLabel() {
+  if (touchLabel && labelPicked) return
   let found = null
   mapHit = null
+  // The pick holds once the view could pick: the map is in, or the book is open.
+  labelPicked = flight > 0.98 || (flight < 0.02 && progress > 0.85)
   if (pointerInside && flight > 0.98) {
     labelRay.setFromCamera(pointerNdc, camera)
     mapHit = worldMap.pick(labelRay)
@@ -530,17 +666,47 @@ function showCapital(hit) {
     mapNearby.append(button)
   }
 }
-document.addEventListener('pointerleave', () => (pointerInside = false))
+// A lifted finger leaves at once; its landmark name stays until the next tap.
+document.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') pointerInside = false })
 
 let idleTimer
 let mapDrag = null
 let suppressMapClickUntil = 0
+// Two fingers on the map pinch to zoom toward the point between them.
+const mapTouches = new Map()
+let pinch = null
+function pinchSpan() {
+  const [a, b] = [...mapTouches.values()]
+  return { distance: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+}
 canvas.addEventListener('pointerdown', (e) => {
   if (flightTarget !== 1 || flight < 0.98 || e.button !== 0) return
-  mapDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, distance: 0, moved: false }
   canvas.setPointerCapture(e.pointerId)
+  if (e.pointerType === 'touch') mapTouches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (mapTouches.size === 2) {
+    mapDrag = null
+    pinch = pinchSpan()
+    return
+  }
+  mapDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, distance: 0, moved: false }
 })
+function endMapTouch(e) {
+  mapTouches.delete(e.pointerId)
+  if (!pinch || mapTouches.size > 1) return
+  pinch = null
+  suppressMapClickUntil = performance.now() + 300
+}
 addEventListener('pointermove', (e) => {
+  if (pinch && mapTouches.has(e.pointerId)) {
+    mapTouches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const span = pinchSpan()
+    const depth = (DEFAULT_EYE.z - mapHome.z) / DEFAULT_EYE.z
+    mapPan.x += ((span.x - pinch.x) / innerWidth) * screenW * depth
+    mapPan.y -= ((span.y - pinch.y) / innerHeight) * SCREEN_H * depth
+    if (pinch.distance > 0) zoomMapAt(mapZoomTarget * span.distance / pinch.distance, span.x, span.y)
+    pinch = span
+    return
+  }
   if (mapDrag?.id === e.pointerId) {
     const dx = e.clientX - mapDrag.x
     const dy = e.clientY - mapDrag.y
@@ -555,21 +721,37 @@ addEventListener('pointermove', (e) => {
       setMapZoom(mapZoomTarget)
     }
   }
+  trackPointer(e)
+})
+// A finger that taps without moving sends no pointermove, so a press places
+// the pointer too.
+addEventListener('pointerdown', trackPointer)
+function trackPointer(e) {
   pointerInside = !hud.contains(e.target) && !mapToggle.contains(e.target) && !mapInfo.contains(e.target)
+  touchLabel = e.pointerType === 'touch'
+  labelPicked = false
   pointerNdc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1)
   label.style.transform = `translate(${Math.min(e.clientX + 14, innerWidth - label.offsetWidth - 8)}px, ${e.clientY + 16}px)`
-  input.pointer.x = e.clientX / innerWidth
-  input.pointer.y = e.clientY / innerHeight
+  // A mouse stands in for the head. A finger only points, so the view holds
+  // still under it.
+  if (e.pointerType !== 'touch') {
+    input.pointer.x = e.clientX / innerWidth
+    input.pointer.y = e.clientY / innerHeight
+  }
   hud.classList.remove('idle')
   clearTimeout(idleTimer)
   idleTimer = setTimeout(() => hud.classList.add('idle'), IDLE_MS)
-})
+}
 canvas.addEventListener('pointerup', (e) => {
+  endMapTouch(e)
   if (mapDrag?.id !== e.pointerId) return
   if (mapDrag.moved) suppressMapClickUntil = performance.now() + 300
   mapDrag = null
 })
-canvas.addEventListener('pointercancel', () => { mapDrag = null })
+canvas.addEventListener('pointercancel', (e) => {
+  endMapTouch(e)
+  mapDrag = null
+})
 canvas.addEventListener('click', (e) => {
   if (performance.now() < suppressMapClickUntil) return
   if (flight < 0.99 || flightTarget !== 1) return
@@ -619,8 +801,10 @@ function rememberCamera(on) {
 async function startCamera() {
   cameraBtn.disabled = true
   cameraBtn.textContent = t.cameraLoading
+  cameraStarting = true
+  refreshHud()
   try {
-    await tracker.start(savedCamera())
+    await tracker.start(savedCamera(), () => { cameraBtn.textContent = t.cameraModels })
     recalibrate()
     input.cameraOn = true
     rememberCamera(true)
@@ -629,6 +813,7 @@ async function startCamera() {
     hint.textContent = `${t.cameraError}: ${err.message}`
     tracker.stop()
   } finally {
+    cameraStarting = false
     cameraBtn.disabled = false
     await fillCameraPicker().catch(() => {})
     refreshHud()
@@ -644,6 +829,8 @@ cameraPicker.addEventListener('change', () => {
   startCamera()
 })
 
+// A pointer resting on the button starts the model download a moment early.
+cameraBtn.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !input.cameraOn) tracker.preload() })
 cameraBtn.addEventListener('click', () => {
   if (!input.cameraOn) return startCamera()
   tracker.stop()
@@ -665,7 +852,10 @@ navigator.mediaDevices
   .catch(() => {})
 
 try {
-  if (sessionStorage.getItem(CAMERA_ON_ITEM)) startCamera()
+  if (sessionStorage.getItem(CAMERA_ON_ITEM)) {
+    if (flight !== 0) cameraPaused = true
+    else startCamera()
+  }
 } catch {}
 
 refreshHud()
@@ -675,6 +865,7 @@ refreshHud()
 const eye = { ...DEFAULT_EYE }
 let progress = input.manual
 window.lidscape.progress = () => progress
+window.lidscape.flight = () => flight
 let lights = input.lightsOn ? 1 : 0
 const clock = new THREE.Clock()
 let hudTick = 0
@@ -707,6 +898,43 @@ function measureQuality(rawMs) {
 window.lidscape.quality = () => quality
 
 let lastFrameAt = performance.now()
+// Places the city and the map for the current flight. The map lies open where
+// the reader left it the whole time; only the city moves. At flight 1 the city
+// is its own small card on the map. Toward 0 it grows out of the card to its
+// home, and the map fades as the city's sky closes over it.
+function placeFlight() {
+  const p = flightParts
+  const map = worldMap.root
+  map.rotation.set(MAP_TILT, 0, 0)
+  map.position.set(mapHome.x + mapPan.x, mapHome.y + mapPan.y, mapHome.z)
+  map.scale.setScalar(mapZoom)
+  worldMap.update(progress, lights)
+  if (flightMarker.motif) flightMarker.pivot.rotation.x = progress * 1.02
+  map.updateMatrixWorld(true)
+  const local = MARKER_WIDTH / SKYLINE_WIDTH
+  p.inCard.copy(flightMarker.group.matrixWorld)
+    .multiply(p.turn.makeRotationX(flightMarker.pivot.rotation.x))
+    .multiply(p.shrink.makeScale(local, local, local))
+  p.inCard.decompose(p.position, p.quaternion, p.scale)
+
+  // Scale changes evenly in steps of zoom. The city leaves home late, so it
+  // first shrinks where it stands and then goes down into its card.
+  const toCard = THREE.MathUtils.smoothstep(flight, 0, 1)
+  const small = p.scale.x
+  const size = Math.pow(small, toCard)
+  const along = ((1 - size) / (1 - small)) ** 2
+  city.root.position.copy(cityHome).lerp(p.position, along)
+  city.root.quaternion.copy(p.still).slerp(p.quaternion, toCard)
+  city.root.scale.setScalar(size)
+
+  const mapShows = THREE.MathUtils.smoothstep(flight, 0, 0.3)
+  worldMap.setOpacity(mapShows)
+  map.visible = mapShows > 0
+  city.root.visible = flight < 1
+  flightMarker.group.visible = flight === 1
+  city.setFlightProgress(mapShows)
+}
+
 function frame() {
   const now = performance.now()
   measureQuality(now - lastFrameAt)
@@ -723,17 +951,37 @@ function frame() {
     refreshHud()
   }
 
-  const target = lid.connected && lid.progress != null ? lid.progress : input.manual
+  const target = lid.connected && lid.progress != null ? lid.progress
+    : tilt.connected ? (flightTarget === 1 || flight >= 0.5 ? 1 : tilt.progress)
+    : input.manual
   progress += (target - progress) * k(6)
+  if (tilt.connected) {
+    slider.value = progress
+    mapSlider.value = progress
+  }
   lights += ((input.lightsOn ? 1 : 0) - lights) * k(2.5)
 
   // With the camera on, the head alone moves the view; it rests while calibrating
-  // or when the face is lost. Without it, the pointer stands in for the head.
-  // With Reduce Motion the pointer does not move the view (src/motion.js).
-  const targetEye = input.cameraOn
+  // or when the face is lost. The tilt then only opens and closes the book.
+  // Without the camera, the pointer or the sideways tilt stands in for the head.
+  // With Reduce Motion the pointer does not move the view (src/motion.js). The
+  // tilt still does, because the reader moves it.
+  const cameraSteers = input.cameraOn || cameraStarting || cameraPaused
+  const pointer = motion.reduce ? { x: 0.5, y: 0.5 } : input.pointer
+  const sourceEye = input.cameraOn
     ? headEye() ?? DEFAULT_EYE
-    : pointerEye(input.pointer, flight, DEFAULT_EYE, motion.reduce)
-  const eyeRate = motion.reduce && !input.cameraOn ? 1 : k(8)
+    : {
+        x: (tilt.connected ? (cameraSteers ? 0 : tilt.side / 2) : pointer.x - 0.5) * 18,
+        y: DEFAULT_EYE.y + (0.5 - pointer.y) * 10,
+        z: DEFAULT_EYE.z,
+      }
+  // In the world map the eye rests in front of the map.
+  const targetEye = {
+    x: DEFAULT_EYE.x + (sourceEye.x - DEFAULT_EYE.x) * (1 - flight),
+    y: DEFAULT_EYE.y + (sourceEye.y - DEFAULT_EYE.y) * (1 - flight),
+    z: DEFAULT_EYE.z + (sourceEye.z - DEFAULT_EYE.z) * (1 - flight),
+  }
+  const eyeRate = motion.reduce && !input.cameraOn && !tilt.connected ? 1 : k(8)
   eye.x += (targetEye.x - eye.x) * eyeRate
   eye.y += (targetEye.y - eye.y) * eyeRate
   eye.z += (targetEye.z - eye.z) * eyeRate
@@ -741,26 +989,17 @@ function frame() {
   setOffAxis(camera, eye, screenW, SCREEN_H)
   if (flight !== flightTarget) {
     flight = stepFlight(flight, flightTarget, dt, motion.reduce)
-    if (flight === 0) setMapUrl(false)
+    if (flight === 0) {
+      setMapUrl(false)
+      resumeCamera()
+    }
   }
   if (document.body.classList.contains('map-view') !== (flight >= 0.5)) refreshMapUi()
-  const cityPart = Math.min(1, flight * 2)
-  const mapPart = Math.max(0, flight * 2 - 1)
-  const cityMove = cityPart * cityPart * (3 - 2 * cityPart)
-  const mapMove = mapPart * mapPart * (3 - 2 * mapPart)
-  city.root.position.copy(cityHome).lerp(smallBook, cityMove)
-  city.root.scale.setScalar(1 - cityMove * 0.978)
-  city.root.visible = flight < 0.5
   mapZoom += (mapZoomTarget - mapZoom) * (motion.reduce ? 1 : k(10))
-  worldMap.root.position.copy(smallBook).lerp(mapHome, mapMove)
-  worldMap.root.position.x += mapPan.x * mapMove
-  worldMap.root.position.y += mapPan.y * mapMove
-  worldMap.root.scale.setScalar((0.04 + mapMove * 0.96) * mapZoom)
-  worldMap.root.visible = flight >= 0.5
+  placeFlight()
   city.setReflections(flight === 0 && quality !== 'low')
-  city.setFlightProgress(cityMove)
+  shake.update(dt)
   if (city.root.visible) city.update(progress, lights, time, ambientTime(time, motion.reduce))
-  worldMap.update(progress, lights)
   // Tilt-shift focus follows the pointer's height over the scene, so the sharp
   // band sits where you look; elsewhere the setting holds it. Gaze from the
   // webcam is too rough for this, the pointer is not.

@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { rng } from './random.js'
 import { buildEffects } from './effects.js'
 import { paintFacades } from './facades.js'
+import { buildModel } from './model.js'
 import { bandHeight, patchPuppet, stepSpring } from './movement.js'
 
 const CARD_DEPTH = 0.22
@@ -549,7 +550,7 @@ function windowMesh(windows, z, r, dark = WINDOW_DARK, litShare = 1) {
   return { mesh, thresholds, flicker }
 }
 
-export function buildCity(def, scene, floorY, { variant = null, settings = {}, movement = 'popup', reduceMotion = false } = {}) {
+export function buildCity(def, scene, floorY, { variant = null, settings = {}, shake = () => 0, movement = 'popup', reduceMotion = false } = {}) {
   const puppet = movement === 'puppet'
   // One slack value per card for the push puppet shader (src/movement.js).
   const slack = { value: new Array(16).fill(0) }
@@ -769,12 +770,17 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {}, m
     return { def: layerDef, pivot, shapes, hits, windows, delay: index * LAYER_STAGGER, win, vehicle, string: { x: 0, v: 0 } }
   })
 
+  // A motif in the round assembles from its parts in front of the cards.
+  const model = def.model ? buildModel(def.model, paper) : null
+  if (model) root.add(model.root, model.world)
+
   const glow = new THREE.PointLight('#ffb067', 0, 60, 1.5)
   glow.position.set(0, 7, def.water.zFrom + 2)
   root.add(glow)
 
   const updateEffects = buildEffects(variant, def, {
     root,
+    shake,
     layers,
     floor,
     paper,
@@ -841,6 +847,7 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {}, m
     glow.intensity = lightLevel * 6
     mirror.material.uniforms.time.value = ambient
     for (const st of streaks) st.mesh.scale.x = 0.5 + 0.5 * Math.sin(ambient * st.speed + st.phase) ** 2
+    model?.update(progress)
     updateEffects({ progress, lights, lightLevel, time: ambient })
   }
 
@@ -897,7 +904,7 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {}, m
     notMirrored.forEach((o, i) => (o.visible = shown[i]))
   }
 
-  return { root, update, pick, setReflections, setFlightProgress, renderReflection }
+  return { root, model, update, pick, setReflections, setFlightProgress, renderReflection }
 }
 
 // Water: the mirrored city read at the fragment's own screen position, shifted

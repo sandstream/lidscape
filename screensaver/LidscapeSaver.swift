@@ -162,6 +162,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     private var sensorActive = false
     private var sensorHelperURL: URL?
     private var lastLidAngle: Int?
+    private var stopObservers: [NSObjectProtocol] = []
     /// The poster is a saved copy of this screen's first live frame. The page holds
     /// that frame until the poster goes, so the swap shows no change.
     private var posterIsHeldFrame = false
@@ -178,6 +179,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     private var heldReleaseReloadPending = false
     private var heldReleaseReloadStarted = false
     private var heldReleaseNavigation: WKNavigation?
+    private var stopRequested = false
     static var heldFrameDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
         .appendingPathComponent(saverBundleID, isDirectory: true)
         .appendingPathComponent("held-frames", isDirectory: true)
@@ -263,6 +265,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
         wantsLayer = true
         layer?.backgroundColor = NSColor(red: 0.043, green: 0.086, blue: 0.133, alpha: 1).cgColor
         refreshPoster()
+        if !isPreview { observeScreenSaverStop() }
     }
 
     required init?(coder: NSCoder) {
@@ -278,6 +281,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
     }
 
     override func startAnimation() {
+        guard !stopRequested else { return }
         super.startAnimation()
         animationActive = true
         resetHeldRelease()
@@ -566,6 +570,30 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
             self.heldReleaseFailures = 0
             self.updateFallback()
         }
+    }
+
+    /// macOS 27 posts willstop but does not call stopAnimation() when the user ends the
+    /// screen saver. Without this, each start leaves one more sensor connection open.
+    /// willstop can also arrive before startAnimation(), so the view listens from init
+    /// and stays stopped until the next didstart.
+    func observeScreenSaverStop() {
+        guard stopObservers.isEmpty else { return }
+        let center = DistributedNotificationCenter.default()
+        stopObservers = [
+            center.addObserver(forName: Notification.Name("com.apple.screensaver.willstop"), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.stopRequested = true
+                    self?.stopAnimation()
+                }
+            },
+            center.addObserver(forName: Notification.Name("com.apple.screensaver.didstart"), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.stopRequested = false }
+            },
+        ]
+    }
+
+    deinit {
+        stopObservers.forEach { DistributedNotificationCenter.default().removeObserver($0) }
     }
 
     override func stopAnimation() {

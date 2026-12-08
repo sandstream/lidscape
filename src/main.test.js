@@ -1,10 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { chromium, devices } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { chromium } from '@playwright/test'
 import { useLocalModules } from './browser.test-support.js'
 
+const root = fileURLToPath(new URL('../', import.meta.url))
 const url = 'http://127.0.0.1:5189/'
+
+async function waitForServer() {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    try {
+      const response = await fetch(url)
+      if (response.ok) return
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw new Error('Lidscape test server did not start')
+}
 
 test('the browser can switch views, fold the map, zoom, and open the city guide', { timeout: 120000 }, async () => {
   let browser
@@ -448,5 +462,135 @@ test('a setting change shows the last frame and menu until the new scene draws',
     assert.deepEqual(errors, [])
   } finally {
     await browser?.close()
+  }
+})
+
+test('on a phone the menus fold into one button and the tilt steers the book', { timeout: 120000 }, async () => {
+  const server = spawn('python3', ['tools/serve.py', '5189'], { cwd: root, stdio: 'ignore' })
+  let browser
+  try {
+    await waitForServer()
+    browser = await chromium.launch({ headless: true, args: ['--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader'] })
+    const context = await browser.newContext({ ...devices['iPhone 15 Pro Max'] })
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.addInitScript(() => {
+      try { localStorage.setItem('lidscape.howto', JSON.stringify(['paper'])) } catch {}
+      window.WebSocket = class { constructor() {} close() {} }
+      window.DeviceOrientationEvent.requestPermission = async () => 'granted'
+    })
+    await useLocalModules(page)
+    await page.goto(`${url}?city=stockholm&quality=low&lang=sv`, { waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => window.lidscape?.progress)
+    // iOS needs a tap for the tilt, so the menu starts open with that button.
+    assert.equal(await page.locator('#hud').isVisible(), true)
+    await page.locator('#tilt-btn').tap()
+    await page.evaluate(() => dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 60, gamma: 0 })))
+    await page.waitForFunction(() => window.lidscape.progress() > 0.95)
+    assert.equal(await page.locator('#hud').isVisible(), false)
+    // The menu fades after four idle seconds on a computer; on a phone it opens solid.
+    await page.waitForFunction(() => document.getElementById('hud').classList.contains('idle'), null, { timeout: 10000 })
+    await page.locator('#menu-btn').tap()
+    assert.equal(await page.locator('#hud').isVisible(), true)
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('hud')).opacity), '1')
+    // The same button turns the tilt off and on again.
+    assert.equal(await page.locator('#tilt-btn').textContent(), 'Sluta styra med telefonen')
+    await page.locator('#tilt-btn').tap()
+    assert.equal(await page.locator('#progress').isDisabled(), false)
+    assert.equal(await page.locator('#tilt-btn').textContent(), 'Styr med telefonen')
+    await page.locator('#tilt-btn').tap()
+    await page.evaluate(() => dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 60, gamma: 0 })))
+    assert.equal(await page.locator('#progress').isDisabled(), true)
+    await page.locator('#menu-btn').tap()
+    await page.locator('#menu-btn').tap()
+    await page.touchscreen.tap(300, 200)
+    assert.equal(await page.locator('#hud').isVisible(), false)
+    await page.locator('#map-toggle').tap()
+    await page.waitForFunction(() => document.body.classList.contains('map-view'))
+    assert.equal(await page.locator('#map-info').isVisible(), false)
+    await page.locator('#menu-btn').tap()
+    assert.equal(await page.locator('#map-info').isVisible(), true)
+    // In the map only fingers move the map: the fold slider is gone and the
+    // tilt holds the book open, even with the phone flat.
+    assert.equal(await page.locator('#map-progress').isVisible(), false)
+    await page.evaluate(() => dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 0, gamma: 0 })))
+    await page.waitForTimeout(500)
+    assert.ok(await page.evaluate(() => window.lidscape.progress()) > 0.95)
+    // Two fingers spreading apart zoom the map in.
+    await page.touchscreen.tap(300, 200)
+    await page.waitForFunction(() => window.lidscape.flight() === 1, null, { timeout: 20000 })
+    const touch = await context.newCDPSession(page)
+    const points = (d) => [{ x: 215 - d, y: 400, id: 0 }, { x: 215 + d, y: 400, id: 1 }]
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(20) })
+    for (let d = 25; d <= 60; d += 5) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(d) })
+      await page.waitForTimeout(40)
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForFunction(() => window.lidscape.worldMap.root.scale.x > 2.5, null, { timeout: 10000 })
+      .catch(async (error) => { throw new Error(`${error.message}; zoom ${await page.locator('#map-zoom-level').textContent()}`) })
+    // Back to the city the map stays open while it shows, and the tilt takes
+    // the book over only once the city is back.
+    await page.evaluate(() => dispatchEvent(Object.assign(new Event('deviceorientation'), { beta: 30, gamma: 0 })))
+    await page.locator('#map-toggle').tap()
+    const { lowest, smallest, cardShown } = await page.evaluate(() => new Promise((resolve) => {
+      const { city, worldMap } = window.lidscape
+      const card = worldMap.cityMarkers.get('stockholm').group
+      let lowest = 1
+      let smallest = 1
+      let cardShown = false
+      const watch = () => {
+        if (window.lidscape.flight() < 0.5) return resolve({ lowest, smallest, cardShown })
+        lowest = Math.min(lowest, window.lidscape.progress())
+        if (city.root.visible) smallest = Math.min(smallest, city.root.scale.x)
+        cardShown ||= card.visible && city.root.visible
+        requestAnimationFrame(watch)
+      }
+      watch()
+    }))
+    assert.ok(lowest > 0.95, `the map folded to ${lowest} on the way back`)
+    // The city grows out of its own small card on the map, which gives way to it.
+    // The pinch left the map zoomed in, so the card is larger than at 100 %.
+    assert.ok(smallest < 0.25, `the city started at ${smallest} of its size`)
+    assert.equal(cardShown, false)
+    await page.waitForFunction(() => window.lidscape.flight() === 0, null, { timeout: 20000 })
+    assert.ok(Math.abs(await page.evaluate(() => window.lidscape.city.root.scale.x) - 1) < 1e-6)
+    await page.waitForFunction(() => Math.abs(window.lidscape.progress() - 1 / 3) < 0.05)
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser?.close()
+    server.kill()
+  }
+})
+
+test('a motif flies to the world map and back without a card of its own', { timeout: 120000 }, async () => {
+  const server = spawn('python3', ['tools/serve.py', '5189'], { cwd: root, stdio: 'ignore' })
+  let browser
+  try {
+    await waitForServer()
+    browser = await chromium.launch({ headless: true, args: ['--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader'] })
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.addInitScript(() => { window.WebSocket = class {} })
+    await useLocalModules(page)
+    await page.goto(`${url}?city=formula1&progress=1&quality=low&lang=sv`, { waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => window.lidscape?.flight)
+    if (await page.locator('#howto').evaluate((dialog) => dialog.open)) await page.locator('#howto button').click()
+    const groups = await page.locator('#city optgroup').evaluateAll((list) => list.map((g) => [g.label, [...g.children].map((o) => o.value)]))
+    assert.deepEqual(groups, [['Städer', ['stockholm']], ['Motiv', ['formula1', 'bricks']]])
+    assert.equal(await page.locator('#city').inputValue(), 'formula1')
+    await page.locator('#map-toggle').click()
+    await page.waitForFunction(() => window.lidscape.flight() === 1)
+    assert.equal(await page.locator('#map-toggle .map-toggle-text').textContent(), 'Tillbaka till motivet')
+    assert.match(await page.locator('#map-cities').innerText(), /Motiv[\s\S]*Formel 1/)
+    await page.locator('#map-cities button', { hasText: 'Formel 1' }).click()
+    await page.waitForFunction(() => window.lidscape.flight() === 0)
+    assert.equal(await page.evaluate(() => window.lidscape.city.root.scale.x), 1)
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser?.close()
+    server.kill()
   }
 })

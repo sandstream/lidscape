@@ -64,6 +64,8 @@ button, input, select { font: inherit; color: inherit; }
 #scene {
   position: fixed;
   inset: 0;
+  /* The scene handles its own pinch and drag; the browser must not zoom the page. */
+  touch-action: none;
   width: 100%;
   height: 100%;
   display: block;
@@ -148,7 +150,8 @@ button, input, select { font: inherit; color: inherit; }
 #map-title { font: 400 1.3125rem/1.1 var(--display); color: var(--ink); }
 #map-info a { color: var(--accent); }
 #map-cities { display: flex; gap: 5px; flex-wrap: wrap; margin: 3px 0; }
-#map-cities button { padding: 3px 8px; }
+#map-cities button { padding: 3px 8px; border-color: #677d7e; }
+#map-cities .map-list-title { flex-basis: 100%; font-size: 0.85em; opacity: 0.75; }
 #map-selection { display: grid; gap: 3px; padding: 7px 0; border-top: 1px solid var(--line); }
 #map-selection[hidden] { display: none; }
 #map-selected { color: var(--ink); font: italic 400 1.125rem/1.1 var(--display); }
@@ -214,7 +217,9 @@ body.map-view #hud { display: none; }
 /* Idle: hidden, not faint. Faint text fails the contrast rule. Moving the
    pointer or tabbing into the panel shows it again. */
 #hud.idle { opacity: 0; }
-#hud:hover, #hud:focus-within { opacity: 1; }
+#hud:focus-within { opacity: 1; }
+/* A tap leaves :hover on a touch screen, so only a real pointer wakes the menu by hovering. */
+@media (hover: hover) { #hud:hover { opacity: 1; } }
 
 #hud h1 {
   margin: 0;
@@ -289,6 +294,34 @@ button[hidden] { display: none; }
 #hud-update { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 #hud-update span { flex-basis: 100%; }
 #hud-update[hidden], #update-check[hidden] { display: none; }
+/* On a phone the menus fold into one button, so the scene has the screen. */
+#menu-btn { display: none; -webkit-tap-highlight-color: transparent; }
+#menu-btn svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+#menu-btn .menu-icon-close, body.menu-open #menu-btn .menu-icon-open { display: none; }
+body.menu-open #menu-btn .menu-icon-close { display: inline; }
+@media (pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 600px) {
+  #menu-btn {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    z-index: 3;
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--surface);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  body:not(.menu-open) #hud, body:not(.menu-open) #map-info { display: none; }
+  /* The menu closes instead of fading, so an opened menu is always solid. */
+  #hud.idle { opacity: 1; }
+  #hud, #map-info { bottom: 72px; max-height: calc(100vh - 140px); overflow-y: auto; }
+  #map-info { top: auto; left: 16px; }
+}
+
 #update-check { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.75rem; }
 
 #howto ul { margin: 0 0 16px; padding-left: 18px; display: grid; gap: 8px; line-height: 1.4; }

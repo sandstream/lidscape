@@ -22,3 +22,29 @@ test('snowfall is gated by the city and responds to its setting', () => {
     assert.ok(EFFECT_TYPES.includes('snowfall'))
   } finally { restore() }
 })
+
+test('globe snow settles on the ground and whirls up when shaken', () => {
+  const restore = installCanvas()
+  try {
+    let energy = 0
+    let seed = 1
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const root = new THREE.Group()
+    const update = buildEffects({ effects: [{ type: 'globeSnow', count: 200 }] }, { traits: {} }, { root, random, shake: () => energy })
+    const snow = root.children[0]
+    const heights = () => Array.from({ length: 200 }, (_, i) => snow.geometry.attributes.position.array[i * 3 + 1])
+    const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length
+    let time = 0
+    const run = (seconds) => {
+      for (let t = 0; t < seconds; t += 1 / 30) update({ progress: 1, time: (time += 1 / 30) })
+    }
+    run(40)
+    assert.ok(heights().every((y) => y < 0.1), 'all the snow lies on the ground')
+    energy = 1
+    run(1.5)
+    assert.ok(mean(heights()) > 1, `the snow rose only to ${mean(heights())}`)
+    energy = 0
+    run(40)
+    assert.ok(heights().every((y) => y < 0.1), 'the snow settles again')
+  } finally { restore() }
+})

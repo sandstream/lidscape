@@ -19,6 +19,27 @@ CONTRIBUTING.md step by step:
    must stand free against the sky. Fix and look again.
 5. Save a screenshot as `docs/<id>.png` and offer to open a pull request.
 
+## "Build this motif" with a picture
+
+A motif is not a place: a car, a toy. It lives in `src/motifs/<id>.js` and is
+listed in `src/motifs/index.js`. Follow `src/motifs/formula1.js`.
+
+1. Look at the picture. Name the parts that can fly in on their own: body,
+   wings, wheels, driver.
+2. Build the motif in the round with `model` parts (`src/model.js`), or with
+   flat `layers` like a city. Give each part a `from` direction, so it falls
+   apart in all directions when the lid closes. Each motif decides how its
+   parts move. `steps: true`, as in `src/motifs/formula1.js`, makes the parts
+   wait in an exploded view and go home one numbered step at a time. Without
+   it, as in `src/motifs/bricks.js`, they fly apart and together again.
+   `signals` are lamps that are lit while the book opens, as start lights.
+   For real brick shapes, write an LDraw file with `0 STEP` lines, pack it with
+   `node tools/ldraw-pack.mjs`, and keep it in `local/`, which git ignores.
+3. Keep the shape and the colour fields. Leave out logos, team badges, race
+   numbers and other trademarks.
+4. Run `node tools/check-cities.mjs`, then look at the motif at `progress=0.4`
+   and `progress=1` on a desktop and a phone viewport.
+
 ## "Make a <style> theme" or "Make a <occasion> variant"
 
 A theme is an artistic form for the whole picture (Papper, Miniatyr). A variant
