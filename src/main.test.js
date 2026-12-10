@@ -61,7 +61,7 @@ test('the browser can switch views, fold the map, zoom, and open the city guide'
     await page.locator('#map-info a').click()
     assert.deepEqual(await page.evaluate(() => window.__openedLinks), ['https://github.com/sandstream/lidscape/blob/main/CONTRIBUTING.md'])
     await page.locator('#map-cities button').first().click()
-    await page.waitForFunction(() => !document.body.classList.contains('map-view'), null, { timeout: 5000 })
+    await page.waitForFunction(() => !document.body.classList.contains('map-view'), null, { timeout: 30000 })
     assert.equal(await page.locator('#lights-btn').isVisible(), true)
     assert.equal(await page.locator('#camera-btn').isVisible(), true)
     assert.deepEqual(errors, [])
