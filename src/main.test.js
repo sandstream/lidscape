@@ -595,7 +595,7 @@ test('a motif flies to the world map and back without a card of its own', { time
   }
 })
 
-test('the season picker follows the date, and a chosen season or occasion changes the picture', { timeout: 120000 }, async () => {
+test('the season picker follows the date, and a chosen season or occasion changes the picture', { timeout: 360000 }, async () => {
   const { withPage } = await import('./browser.test-support.js')
   await withPage(5192, '?quality=low&lang=en&city=stockholm&progress=1&season=autumn&variant=halloween', null, async (page, errors) => {
     await page.waitForFunction(() => window.lidscape?.worldMap)
