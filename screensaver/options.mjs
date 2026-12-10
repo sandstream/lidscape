@@ -1,6 +1,6 @@
 import { CITIES } from '../src/cities/index.js'
 import { THEMES } from '../src/themes/index.js'
-import { VARIANTS } from '../src/variants/index.js'
+import { OCCASIONS } from '../src/variants/index.js'
 import { local } from '../src/lang/index.js'
 
 const options = (items) => items.map(({ id, name }) => ({
@@ -12,5 +12,6 @@ const options = (items) => items.map(({ id, name }) => ({
 process.stdout.write(JSON.stringify({
   cities: options(CITIES),
   themes: options(THEMES),
-  variants: options(VARIANTS),
+  // A season follows the date; the wallpaper picks only the occasion.
+  variants: options(OCCASIONS),
 }))
