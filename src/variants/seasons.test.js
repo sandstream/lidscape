@@ -15,8 +15,8 @@ const all = Object.fromEntries(Object.keys(TRAITS).map((t) => [t, true]))
 
 test('four seasons and the occasions are listed apart', () => {
   assert.deepEqual(SEASONS.map((s) => s.id), ['spring', 'summer', 'autumn', 'winter'])
-  assert.deepEqual(OCCASIONS.map((s) => s.id), ['christmas', 'halloween'])
-  assert.equal(VARIANTS.length, 6)
+  assert.deepEqual(OCCASIONS.map((s) => s.id), ['christmas', 'halloween', 'snowglobe'])
+  assert.equal(VARIANTS.length, 7)
   assert.equal(findSeason('autumn').id, 'autumn')
   assert.equal(findSeason('christmas'), null)
   assert.equal(findVariant('halloween').id, 'halloween')

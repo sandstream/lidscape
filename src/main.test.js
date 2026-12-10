@@ -316,7 +316,7 @@ test('a startup error remains actionable when the welcome dialog was open', { ti
     await page.addInitScript(() => { window.WebSocket = class {} })
     await useLocalModules(page, { serveFiles: true })
     const source = await readFile(new URL('./main.js', import.meta.url), 'utf8')
-    const start = 'setupHowTo({ t, lang, theme, variant })'
+    const start = 'setupHowTo({ t, lang, theme, variants })'
     assert.ok(source.includes(start))
     let loads = 0
     await page.route('**/src/main.js', (route) => {
@@ -602,7 +602,7 @@ test('the season picker follows the date, and a chosen season or occasion change
     assert.equal(await page.locator('#season').inputValue(), 'autumn')
     assert.equal(await page.locator('#variant').inputValue(), 'halloween')
     assert.deepEqual(await page.locator('#season option').allInnerTexts(), ['Follow the date', 'Spring', 'Summer', 'Autumn', 'Winter', 'No season'])
-    assert.deepEqual(await page.locator('#variant option').allInnerTexts(), ['No occasion', 'Christmas', 'Halloween'])
+    assert.deepEqual(await page.locator('#variant option').allInnerTexts(), ['No occasion', 'Christmas', 'Halloween', 'Snow globe'])
     await page.locator('#season').selectOption('winter')
     await page.waitForURL(/season=winter/)
     await page.waitForFunction(() => window.lidscape?.worldMap)
