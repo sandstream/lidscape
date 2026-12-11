@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { withPage } from './browser.test-support.js'
 
 test('an app update can be deferred or disabled', { timeout: 120000 }, async () => {
-  await withPage(5191, '?quality=low&lang=en', () => {
+  await withPage(5191, '?quality=low&lang=en&season=none', () => {
     window.__TAURI__ = {
       core: { invoke: async (name) => name === 'check_update'
         ? { version: '9.9.9', url: 'https://github.com/sandstream/lidscape/releases/tag/v9.9.9' }

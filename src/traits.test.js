@@ -9,4 +9,5 @@ test('city traits gate weather and local customs', () => {
   assert.equal(allows(city, 'ice'), false)
   assert.equal(allows(city), true)
   assert.ok('snow' in TRAITS && 'adventStars' in TRAITS && 'ice' in TRAITS)
+  for (const trait of ['autumnColour', 'blossom', 'lightNights', 'halloween', 'allSaintsCandles']) assert.ok(trait in TRAITS, trait)
 })

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { copyFile } from 'node:fs/promises'
 import { CITIES } from '../src/cities/index.js'
 import { THEMES } from '../src/themes/index.js'
-import { VARIANTS } from '../src/variants/index.js'
+import { OCCASIONS } from '../src/variants/index.js'
 
 const [pageFile, outputDirectory] = process.argv.slice(2)
 if (!pageFile || !outputDirectory) {
@@ -21,7 +21,7 @@ try {
     { name: 'thumbnail.png', width: 240, height: 156, scale: 1, params: { city: 'stockholm', theme: 'paper' } },
     { name: 'thumbnail@2x.png', width: 240, height: 156, scale: 2, params: { city: 'stockholm', theme: 'paper' } },
     ...CITIES.flatMap(({ id: city }) => THEMES.flatMap(({ id: theme }) =>
-      ['', ...VARIANTS.map(({ id }) => id)].map((variant) => ({
+      ['', ...OCCASIONS.map(({ id }) => id)].map((variant) => ({
         name: `poster-city-${city}-${theme}-${variant || 'none'}.png`,
         // 21:9 covers ultrawide screens; the saver crops the sides on narrower ones.
         // Brush strokes and glow are sized in screen points, so render at a laptop's
