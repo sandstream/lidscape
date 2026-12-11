@@ -280,7 +280,7 @@ export const formula1 = {
   // The wet asphalt mirrors the car and the lights.
   water: { color: '#2e323e', zFrom: -15, zTo: 6 },
   palette: [RED, WHITE, '#d8c9ad'],
-  traits: { snow: false, adventStars: false, ice: false },
+  traits: { snow: false, adventStars: false, ice: false, lightNights: false, autumnColour: false, blossom: false, halloween: false, allSaintsCandles: false },
   model: car,
   layers: [
     {

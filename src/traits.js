@@ -6,6 +6,11 @@ export const TRAITS = {
   snow: 'Snow falls and settles in winter',
   adventStars: 'Lit paper stars hang in windows in December',
   ice: 'Ice forms on the water in cold winters, from floes to frozen bays',
+  autumnColour: 'Street and park trees turn red, orange and yellow before the leaves fall',
+  blossom: 'Trees in the city centre are known for their spring blossom',
+  lightNights: 'At midsummer the sky never gets fully dark',
+  halloween: 'Halloween is celebrated with pumpkin lanterns and costumes',
+  allSaintsCandles: 'Candles are lit for the dead on All Saints Day',
 }
 
 export function allows(city, trait) {

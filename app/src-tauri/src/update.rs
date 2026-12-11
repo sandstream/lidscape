@@ -1,11 +1,21 @@
-//! Looks for a newer Lidscape among the releases on GitHub, as Lyssna does. Only the
+//! Looks for a newer Glugg among the releases on GitHub, as Lyssna does. Only the
 //! list of releases is fetched: nothing about the user is sent. The page can turn it off.
 
 use serde::{Deserialize, Serialize};
 
+/// The old repository name. After the repository is renamed to glugg, GitHub
+/// redirects this address, and ureq follows the redirect.
 const RELEASES: &str = "https://api.github.com/repos/sandstream/lidscape/releases";
-/// Only pages in the Lidscape repository are opened from the app.
+/// Only pages in the app's repository are opened from the app. The repository is
+/// called lidscape today and glugg after the rename. GitHub then gives glugg links,
+/// so this version accepts both and keeps finding updates after the rename.
 pub const PAGE_PREFIX: &str = "https://github.com/sandstream/lidscape/releases/";
+pub const NEW_PAGE_PREFIX: &str = "https://github.com/sandstream/glugg/releases/";
+
+/// True for a release page in the repository, by its old or its new name.
+pub fn release_page(url: &str) -> bool {
+    (url.starts_with(PAGE_PREFIX) || url.starts_with(NEW_PAGE_PREFIX)) && !url.chars().any(char::is_whitespace)
+}
 
 #[derive(Debug, Deserialize)]
 pub struct Release {
@@ -33,7 +43,7 @@ pub fn newest(current: &str, releases: &[Release]) -> Option<Update> {
     let now = version(current)?;
     releases
         .iter()
-        .filter(|r| !r.draft && r.html_url.starts_with(PAGE_PREFIX) && !r.html_url.chars().any(char::is_whitespace))
+        .filter(|r| !r.draft && release_page(&r.html_url))
         .filter_map(|r| version(&r.tag_name).map(|v| (v, r)))
         .filter(|(v, _)| *v > now)
         .max_by_key(|(v, _)| *v)
@@ -49,7 +59,7 @@ pub fn check(current: &str) -> anyhow::Result<Option<Update>> {
         .into();
     let releases: Vec<Release> = agent
         .get(RELEASES)
-        .header("User-Agent", "Lidscape")
+        .header("User-Agent", "Glugg")
         .header("Accept", "application/vnd.github+json")
         .call()?
         .body_mut()
@@ -84,6 +94,16 @@ mod tests {
     }
 
     #[test]
+    fn finds_releases_after_the_repository_is_renamed() {
+        let list = [
+            Release { tag_name: "v0.3.0".into(), html_url: format!("{NEW_PAGE_PREFIX}tag/v0.3.0"), draft: false },
+            Release { tag_name: "v9.0.0".into(), html_url: "https://github.com/sandstream/glugg-releases/releases/tag/v9.0.0".into(), draft: false },
+            Release { tag_name: "v9.0.1".into(), html_url: format!("{NEW_PAGE_PREFIX}tag/v9 --x"), draft: false },
+        ];
+        assert_eq!(newest("0.2.0", &list), Some(Update { version: "0.3.0".into(), url: format!("{NEW_PAGE_PREFIX}tag/v0.3.0") }));
+    }
+
+    #[test]
     fn reads_the_github_answer() {
         let json = r#"[{"tag_name":"v0.1.1","html_url":"https://github.com/sandstream/lidscape/releases/tag/v0.1.1","prerelease":true,"assets":[]}]"#;
         let list: Vec<Release> = serde_json::from_str(json).unwrap();
@@ -94,7 +114,7 @@ mod tests {
     #[ignore = "asks GitHub: cargo test --lib update -- --ignored"]
     fn asks_github() {
         let u = check("0.0.1").unwrap().expect("a published release newer than 0.0.1");
-        assert!(u.url.starts_with(PAGE_PREFIX), "{u:?}");
+        assert!(release_page(&u.url), "{u:?}");
         assert_eq!(check("999.0.0").unwrap(), None);
     }
 }

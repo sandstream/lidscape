@@ -119,7 +119,7 @@ result=$(/usr/bin/mktemp "$@") || exit $?
 case "$2" in
   */.lidscape-candidate.*)
     if [ "$TEST_CASE" = collision ]; then
-      target="$(dirname "$result")/Lidscape_0.2.0_aarch64_\${result##*.}.dmg"
+      target="$(dirname "$result")/Glugg_0.2.0_aarch64_\${result##*.}.dmg"
       printf 'reserved candidate' > "$target"
       printf '%s' "$target" > "$TEST_COLLISION"
     fi
@@ -249,7 +249,7 @@ test('the normal release still uses a configured signing identity and notarizati
   assert.equal(result.configRead, '')
   assert.equal(result.notaryCalled, '')
   assert.equal(result.stageNotarizeWallpaper, '1')
-  assert.ok(result.files.some(name => /^Lidscape_0\.2\.0_aarch64_(?!adhoc_).+\.dmg$/.test(name)))
+  assert.ok(result.files.some(name => /^Glugg_0\.2\.0_aarch64_(?!adhoc_).+\.dmg$/.test(name)))
   assert.equal(result.previous, 'previous candidate')
   assert.equal(result.sibling, 'another candidate')
 })

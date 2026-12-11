@@ -2,8 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <!-- The app is called Glugg, but the file stays Lidscape.app, so that a new version
+       replaces the old one in /Applications. macOS shows the localized display name
+       from locales/*/InfoPlist.strings only when CFBundleDisplayName matches the file
+       name, and only with LSHasLocalizedDisplayName. -->
+  <key>CFBundleDisplayName</key>
+  <string>Lidscape</string>
+  <key>LSHasLocalizedDisplayName</key>
+  <true/>
   <key>NSCameraUsageDescription</key>
-  <string>Lidscape follows your head and hands, so that the city moves as if behind a window. The picture stays on your Mac.</string>
+  <string>Glugg follows your head and hands, so that the city moves as if behind a window. The picture stays on your Mac.</string>
   <!-- The icon in Resources/Assets.car, compiled from design/AppIcon.icon by
        scripts/stage.sh. Without it, macOS 26 and later put icon.icns on a light plate. -->
   <key>CFBundleIconName</key>

@@ -176,6 +176,8 @@ AUTHORITY=$(codesign -dv "$APP" 2>&1 | grep -E '^Authority=' | head -1)
 hdiutil detach -quiet "$MP"
 MOUNT_MAY_EXIST=0
 
+# Tauri names the DMG after productName, which stays Lidscape so that the app file
+# keeps its name. The release file carries the name people see, Glugg.
 # Copy on the destination volume, then publish with an atomic link that fails
 # if the name already exists. A failed build never replaces an older candidate.
 FINAL_DIR="src-tauri/target/release/bundle/dmg"
@@ -183,9 +185,9 @@ mkdir -p "$FINAL_DIR"
 PUBLISH_DIR=$(mktemp -d "$FINAL_DIR/.lidscape-candidate.XXXXXXXX")
 PUBLISH_FILE="$PUBLISH_DIR/candidate.dmg"
 if [ "$MODE" = adhoc ]; then
-  FINAL_DMG="$FINAL_DIR/Lidscape_${VERSION}_aarch64_adhoc_${PUBLISH_DIR##*.}.dmg"
+  FINAL_DMG="$FINAL_DIR/Glugg_${VERSION}_aarch64_adhoc_${PUBLISH_DIR##*.}.dmg"
 else
-  FINAL_DMG="$FINAL_DIR/Lidscape_${VERSION}_aarch64_${PUBLISH_DIR##*.}.dmg"
+  FINAL_DMG="$FINAL_DIR/Glugg_${VERSION}_aarch64_${PUBLISH_DIR##*.}.dmg"
 fi
 cp "$DMG" "$PUBLISH_FILE"
 cmp -s "$DMG" "$PUBLISH_FILE"

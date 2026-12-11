@@ -550,7 +550,8 @@ function windowMesh(windows, z, r, dark = WINDOW_DARK, litShare = 1) {
   return { mesh, thresholds, flicker }
 }
 
-export function buildCity(def, scene, floorY, { variant = null, settings = {}, shake = () => 0, movement = 'popup', reduceMotion = false } = {}) {
+// variants: the season and the occasion in effect, each with effects to build.
+export function buildCity(def, scene, floorY, { variants = [], settings = {}, shake = () => 0, movement = 'popup', reduceMotion = false } = {}) {
   const puppet = movement === 'puppet'
   // One slack value per card for the push puppet shader (src/movement.js).
   const slack = { value: new Array(16).fill(0) }
@@ -594,14 +595,17 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {}, s
   for (let i = 0; i < 420; i++) starPos.push((r() - 0.5) * 220, 18 + r() * 60, -110)
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3))
   const starMat = new THREE.PointsMaterial({ color: '#fff6e6', size: 0.55, transparent: true, opacity: 0, toneMapped: false })
-  root.add(new THREE.Points(starGeo, starMat))
+  const stars = new THREE.Points(starGeo, starMat)
+  root.add(stars)
 
   const moon = new THREE.Mesh(
     new THREE.CircleGeometry(2.6, 48),
     new THREE.MeshBasicMaterial({ color: '#fff3dd', transparent: true, opacity: 0, toneMapped: false })
   )
-  moon.position.set(...(def.moon ?? [-38, 44]), -108)
+  moon.position.set(...(Array.isArray(def.moon) ? def.moon : [-38, 44]), -108)
   root.add(moon)
+  // A light summer night has no moon or stars (see src/look.js).
+  if (def.moon === false) moon.visible = stars.visible = false
 
   // Page (floor) and water
   const floorMaterial = paper(def.floor).clone()
@@ -778,13 +782,14 @@ export function buildCity(def, scene, floorY, { variant = null, settings = {}, s
   glow.position.set(0, 7, def.water.zFrom + 2)
   root.add(glow)
 
-  const updateEffects = buildEffects(variant, def, {
+  const updateEffects = buildEffects(variants, def, {
     root,
     shake,
     layers,
     floor,
     paper,
     cardDepth: CARD_DEPTH,
+    treeSpots: [],
     water: mirror.material.uniforms,
     random: rng(def.id.length * 977),
     setting: (id, fallback) => settings[id] ?? fallback,

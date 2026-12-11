@@ -1,6 +1,9 @@
-# Lidscape
+# Glugg
 
 A pop-up paper city behind your screen. Open the MacBook lid and the city folds up, the windows light up and a tram rolls in. The webcam tracks your head, so the screen works like a window. An open hand turns the lights on, a fist turns them off.
+
+Glugg was called Lidscape before. The app file is still `Lidscape.app`, so that a
+new version replaces the old one in Applications.
 
 ![Stockholm](docs/stockholm.png)
 
@@ -15,7 +18,7 @@ later; on other Macs the slider and scroll open the book.
 ```bash
 cd app
 bun install
-bun run build          # Lidscape.app, signed ad hoc
+bun run build          # Lidscape.app (shown as Glugg), signed ad hoc
 sh scripts/build-dmg.sh   # signed with Developer ID and notarized, when the Mac has the keys
 sh scripts/build-dmg.sh --ad-hoc   # local test build, not notarized
 ```
@@ -38,10 +41,10 @@ The image shows the packaged screen saver with the book open:
 
 ![Stockholm screen saver](docs/screensaver-city.png)
 
-The screen saver is also a separate Mac download. It does not need Lidscape.app.
-On macOS 27 or later, unzip `Lidscape-Screen-Saver_<version>_arm64.zip` and
+The screen saver is also a separate Mac download. It does not need the app.
+On macOS 27 or later, unzip `Glugg-Screen-Saver_<version>_arm64.zip` and
 double-click `LidscapeScreenSaver.saver`. Confirm installation for this user in macOS.
-Open Mac settings, choose **Screen Saver**, switch to **Custom**, and select Lidscape.
+Open Mac settings, choose **Screen Saver**, switch to **Custom**, and select Glugg.
 Use the screen saver's **Options** control to choose the city, theme, and variant.
 To remove it, delete `~/Library/Screen Savers/LidscapeScreenSaver.saver`.
 The screen saver starts its bundled sensor app while it runs. The sensor app
@@ -66,11 +69,11 @@ The ZIP file appears in `dist/` and can be attached to a GitHub release.
 
 The Mac app offers the same screen saver through its settings:
 
-On macOS 27 or later, open **Screen Saver** in the Lidscape app and select **Install**.
+On macOS 27 or later, open **Screen Saver** in the Glugg app and select **Install**.
 Confirm installation for this user in macOS.
-Open Mac settings, choose **Screen Saver**, switch to **Custom**, and select Lidscape.
+Open Mac settings, choose **Screen Saver**, switch to **Custom**, and select Glugg.
 Choose the picture with **Options** in Mac settings.
-To remove it, select **Remove** in the Lidscape app.
+To remove it, select **Remove** in the Glugg app.
 
 ## Run in a browser
 
@@ -129,9 +132,9 @@ New cities, themes and variants come in as pull requests. Read [CONTRIBUTING.md]
 
 - Code: [MIT](LICENSE).
 - Cities, themes, variants, research and screenshots: [CC BY 4.0](LICENSE-CONTENT). Credit
-  "Lidscape by Sandstream AB and contributors".
+  "Glugg by Sandstream AB and contributors".
 - Font: Instrument Serif, SIL Open Font License 1.1 (`assets/fonts/LICENSE.txt`).
-- The name Lidscape and the app icon are not covered by these licenses.
+- The names Glugg and Lidscape and the app icon are not covered by these licenses.
 
 ## Credits
 

@@ -81,6 +81,32 @@ This matches the layout in `src/cities/stockholm.js`.
   floating ice floes have been reported in central Stockholm. Strömmen carries
   Mälaren's outflow, so the scene shows floes and ice along the quay, and wider
   cover only with a lot of snow.
+- autumnColour: true. Leaves in Sweden turn colour and fall every autumn. The
+  colour depends on the species and the weather; birch turns early and goes
+  yellow, oak and beech turn later and go yellow, bronze and brown. Source:
+  [Hurbra, Varför ändrar löven färg på hösten](https://hurbra.se/varfor-andrar-loven-farg-pa-hosten/).
+  Sources do not give one date for Stockholm, so the variant shows no date.
+- blossom: true. Kungsträdgården has about 60 Japanese cherry trees (sources say
+  60 to 63), planted in 1998. They bloom between late March and late April,
+  depending on the weather, and the fallen petals cover the ground. Sources:
+  [Sveriges Radio, Cherry blossoms explode in downtown Stockholm](https://www.sverigesradio.se/artikel/5530530),
+  [Stockholm Museum, Kungsträdgården](https://www.stockholmmuseum.com/museums/gardens/kungstradgarden.htm),
+  [SVT, Därför firar vi körsbärsblommans dag](https://www.svt.se/nyheter/utrikes/darfor-firar-vi-korsbarsblommans-dag).
+- lightNights: true. Computed from the latitude above and the Earth's axial tilt
+  of 23.44°: at the June solstice the sun at local midnight stands
+  90° − 59.324° − 23.44° = 7.2° below the horizon. That is deeper than civil
+  twilight (6°) for a short time only, and never reaches nautical twilight
+  (12°), so the sky stays light blue to the north. Web pages that give clock
+  times for Stockholm disagree with each other, so the scene uses no time.
+- halloween: true. Sweden took up Halloween from the United States from the
+  1990s; sources differ on the year. Pumpkin carving and costume parties are
+  common, on a smaller scale than in the United States. Sources:
+  [The Local, Halloween vs All Saints' Day](https://www.thelocal.se/20141030/halloween-vs-all-saints-day-how-to-celebrate-in-sweden),
+  [Study in Sweden, What is Halloween like in Sweden](https://studyinsweden.se/blogs/2025/11/03/what-is-halloween-like-in-sweden).
+- allSaintsCandles: true. Alla helgons dag falls on the Saturday between
+  31 October and 6 November. People light candles at graves to remember the
+  dead. Sources: [The Local](https://www.thelocal.se/20141030/halloween-vs-all-saints-day-how-to-celebrate-in-sweden),
+  [Svenska kyrkan Lidingö, Allhelgona och halloween](https://www.svenskakyrkan.se/lidingo/allhelgona-och-halloween-vad-ar-vad).
 
 ## Rights
 

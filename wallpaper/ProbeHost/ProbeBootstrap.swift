@@ -126,7 +126,7 @@ enum ProbeBootstrap {
             guard let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue(),
                   let raw = CFUUIDCreateString(nil, uuid),
                   let displayUUID = WallpaperDisplayUUID.normalized(raw as String) else { return nil }
-            return (displayUUID, "Lidscape (Display \(index + 1))")
+            return (displayUUID, "Glugg (Display \(index + 1))")
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -159,7 +159,7 @@ enum ProbeBootstrap {
             try createIfMissing(slotData, at: directory.appendingPathComponent("slot.json"))
             let entry = DisplayPlaylistEntry(contentUUID: "A2643CE4-826D-44D6-9B9F-D87CC004A16D", kind: .metalScene,
                 resourcePath: "probe-content/Pulse.driftwoodscene/scene.json", posterPath: "probe-content/poster.png",
-                title: "Lidscape", durationSeconds: 0)
+                title: "Glugg", durationSeconds: 0)
             assignments[displayUUID] = try DisplayWallpaperAssignment(displayUUID: displayUUID, entries: [entry], assignmentRevision: 1)
         }
         return assignments
@@ -167,7 +167,7 @@ enum ProbeBootstrap {
 
     static func slotName(screenName: String?, index: Int) -> String {
         let name = screenName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return "Lidscape (\(name.isEmpty ? "Display \(index + 1)" : name))"
+        return "Glugg (\(name.isEmpty ? "Display \(index + 1)" : name))"
     }
 
     /// AppKit screen metadata belongs on the main actor. Disk access runs separately.

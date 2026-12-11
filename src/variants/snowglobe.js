@@ -5,6 +5,7 @@
 
 export const snowGlobe = {
   id: 'snowglobe',
+  kind: 'occasion',
   name: { sv: 'Snöglob', en: 'Snow globe' },
   howTo: [
     {

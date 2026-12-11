@@ -18,7 +18,7 @@ const ITEM_TYPES = ['house', 'tower', 'hill', 'arcade', 'lamp', 'outline']
 const MODEL_PIECES = ['profile', 'box', 'wheel', 'ring', 'ball', 'cylinder', 'brick']
 // Keep in step with EFFECTS in src/effects.js and POST_STEPS in src/post.js.
 const POST_STEPS = ['tiltShift', 'grade', 'paint']
-const EFFECT_TYPES = ['snowfall', 'snowcaps', 'stringLights', 'windowStars', 'ice', 'trees', 'windowGarlands', 'globeSnow']
+const EFFECT_TYPES = ['snowfall', 'falling', 'snowcaps', 'stringLights', 'windowStars', 'ice', 'trees', 'windowGarlands', 'windowLanterns', 'mist', 'graveCandles', 'globeSnow']
 const HEX = /^#[0-9a-f]{6}$/i
 const errors = []
 const fail = (where, msg) => errors.push(`${where}: ${msg}`)
@@ -181,7 +181,7 @@ for (const [code, l] of Object.entries(LANGUAGES)) {
   if (!existsSync(path) || !readFileSync(path, 'utf8').includes('NSCameraUsageDescription')) fail(at, `app/src-tauri/${strings} must translate NSCameraUsageDescription`)
 }
 
-const RESERVED = ['city', 'theme', 'variant', 'progress', 'lights', 'quality', 'lang', 'view', 'enter']
+const RESERVED = ['city', 'theme', 'season', 'variant', 'progress', 'lights', 'quality', 'lang', 'view', 'enter']
 const settingIds = new Map()
 function checkSettings(at, list) {
   for (const st of list ?? []) {
@@ -190,8 +190,12 @@ function checkSettings(at, list) {
     if (![st.min, st.max, st.step, st.default].every(finite) || st.min >= st.max || st.default < st.min || st.default > st.max) fail(sw, 'needs min < max, step, and a default inside the range')
     if (st.requires && !(st.requires in TRAITS)) fail(sw, `requires unknown trait ${st.requires}`)
     if (RESERVED.includes(st.id)) fail(sw, 'id clashes with a page URL parameter')
-    if (settingIds.has(st.id) && settingIds.get(st.id) !== at) fail(sw, `id is also used by ${settingIds.get(st.id)}; settings share the URL`)
-    settingIds.set(st.id, at)
+    // A season and an occasion combine, so they may share one setting (the snow of
+    // winter and Christmas) when it is the same setting in every way.
+    const seen = settingIds.get(st.id)
+    const same = seen && seen.at.startsWith('variant ') && at.startsWith('variant ') && seen.json === JSON.stringify(st)
+    if (seen && seen.at !== at && !same) fail(sw, `id is also used by ${seen.at}; settings share the URL`)
+    settingIds.set(st.id, { at, json: JSON.stringify(st) })
   }
 }
 // How to use a theme or variant: shown text, one line per item, in the window
@@ -230,6 +234,7 @@ for (const theme of THEMES) {
 const variantIds = checkFolder('variants', VARIANTS, 'variant')
 for (const variant of VARIANTS) {
   const at = `variant ${variant.id}`
+  if (variant.kind !== 'season' && variant.kind !== 'occasion') fail(at, "kind must be 'season' or 'occasion'")
   checkSettings(at, variant.settings)
   checkHowTo(at, variant.howTo)
   const ids = (variant.settings ?? []).map((st) => st.id)
