@@ -70,13 +70,13 @@ final class ProbeApp: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 510, height: 340),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = "Lidscape bakgrund"
+        window.title = "Glugg bakgrund"
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
-        let title = NSTextField(labelWithString: "Lidscape som bakgrund")
+        let title = NSTextField(labelWithString: "Glugg som bakgrund")
         title.font = NSFont.boldSystemFont(ofSize: 18)
         stack.addArrangedSubview(title)
         let rows = NSGridView(views: [

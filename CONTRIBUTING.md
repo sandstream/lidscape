@@ -5,7 +5,7 @@ rest of the repository: code under MIT (`LICENSE`), cities, themes, variants and
 under CC BY 4.0 (`LICENSE-CONTENT`). Use only photos and sources you may use;
 link them in the research file instead of copying them in.
 
-Lidscape grows one city at a time, and every city comes in as a pull request.
+Glugg grows one city at a time, and every city comes in as a pull request.
 Themes (the artistic form, such as Miniatyr) and variants (an occasion, such
 as Jul) come in the same way, and so do languages.
 A good city is one that a local recognizes in two seconds, from the shape of
@@ -150,7 +150,7 @@ Rules for variants:
    cards, and put decorations on a card's pivot so they fold with it.
 3. A new effect type goes in `src/effects.js` and in `EFFECT_TYPES` in
    `tools/check-cities.mjs`.
-4. A variant that changes how Lidscape is used says so in `howTo`, as a theme
+4. A variant that changes how Glugg is used says so in `howTo`, as a theme
    does.
 
 Theme and variant settings share the URL, so their ids must differ:

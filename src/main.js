@@ -204,7 +204,7 @@ if (window.__TAURI__) {
 
 const cityName = local(cityDef.name, lang)
 document.getElementById('hud-title').innerHTML = t.title.replace('{city}', cityName)
-document.title = `Lidscape ${cityName}`
+document.title = `Glugg ${cityName}`
 document.getElementById('map-title').textContent = t.mapTitle
 document.getElementById('map-hint').textContent = t.mapHint
 mapInfo.querySelector('a').textContent = t.mapContribute

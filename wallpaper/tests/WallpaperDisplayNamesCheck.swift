@@ -10,25 +10,25 @@ struct WallpaperDisplayNamesCheck {
         let b = "00000000-0000-4000-8000-000000000002"
         let c = "00000000-0000-4000-8000-000000000003"
         let slots = [
-            WallpaperDisplayLabelInput(displayUUID: b, fallback: "Lidscape (Display 2)"),
-            WallpaperDisplayLabelInput(displayUUID: a, fallback: "Lidscape (Display 1)"),
-            WallpaperDisplayLabelInput(displayUUID: c, fallback: "Lidscape (Display 3)"),
+            WallpaperDisplayLabelInput(displayUUID: b, fallback: "Glugg (Display 2)"),
+            WallpaperDisplayLabelInput(displayUUID: a, fallback: "Glugg (Display 1)"),
+            WallpaperDisplayLabelInput(displayUUID: c, fallback: "Glugg (Display 3)"),
         ]
 
         let labels = wallpaperDisplayLabels(slots, screenNames: [
             a: " Inbyggd Retina-skärm ", b: "Dell U2723", c: "  ",
         ])
-        precondition(labels[a] == "Lidscape (Inbyggd Retina-skärm)")
-        precondition(labels[b] == "Lidscape (Dell U2723)")
-        precondition(labels[c] == "Lidscape (Display 3)")
+        precondition(labels[a] == "Glugg (Inbyggd Retina-skärm)")
+        precondition(labels[b] == "Glugg (Dell U2723)")
+        precondition(labels[c] == "Glugg (Display 3)")
         precondition(Set(labels.keys) == Set([a, b, c]), "Display identifiers changed")
 
         let duplicates = wallpaperDisplayLabels(slots, screenNames: [
             a: "Dell U2723", b: "Dell U2723",
         ])
-        precondition(duplicates[a] == "Lidscape (Dell U2723) [1]")
-        precondition(duplicates[b] == "Lidscape (Dell U2723) [2]")
-        precondition(duplicates[c] == "Lidscape (Display 3)")
+        precondition(duplicates[a] == "Glugg (Dell U2723) [1]")
+        precondition(duplicates[b] == "Glugg (Dell U2723) [2]")
+        precondition(duplicates[c] == "Glugg (Display 3)")
         let reverse = wallpaperDisplayLabels(Array(slots.reversed()), screenNames: [
             a: "Dell U2723", b: "Dell U2723",
         ])
@@ -40,7 +40,7 @@ struct WallpaperDisplayNamesCheck {
         precondition(Set(collisions.values.map { $0.lowercased() }).count == 3,
             "A fallback label collided with a real screen name")
         let collidingFallback = [
-            WallpaperDisplayLabelInput(displayUUID: a, fallback: "Lidscape (Display 3) [1]"),
+            WallpaperDisplayLabelInput(displayUUID: a, fallback: "Glugg (Display 3) [1]"),
             WallpaperDisplayLabelInput(displayUUID: b, fallback: "unused"),
             WallpaperDisplayLabelInput(displayUUID: c, fallback: "unused"),
         ]
@@ -52,7 +52,7 @@ struct WallpaperDisplayNamesCheck {
         let missingFallback = wallpaperDisplayLabels(
             [WallpaperDisplayLabelInput(displayUUID: a, fallback: "  ")], screenNames: [:]
         )
-        precondition(missingFallback[a] == "Lidscape (Display)")
+        precondition(missingFallback[a] == "Glugg (Display)")
 
         // On a machine with a screen, exercise the real AppKit to CoreGraphics mapping.
         let names = currentWallpaperDisplayNames()

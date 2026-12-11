@@ -11,4 +11,4 @@ The map keeps its data in `src/map-data.js`. The page makes no map request at ru
 - Nauru has no official capital. The map uses Yaren District, the government seat, at the coordinates in a [UN Environment Programme report](https://open.unep.org/docs/gef/PIR/FY2023/10267_ISLANDSPacific_PIR2023.pdf).
 - The map labels the same Natural Earth points Astana and Ngerulmud, the current capital names for Kazakhstan and Palau.
 
-These dots mark places that could receive a Lidscape city. They do not mark borders or express a position about disputed territory.
+These dots mark places that could receive a Glugg city. They do not mark borders or express a position about disputed territory.

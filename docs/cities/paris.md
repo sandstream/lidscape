@@ -64,7 +64,7 @@ Not in this view: Notre-Dame (east, behind the viewer), Sacré-Cœur (north), To
   39 of Loi n° 2016-1321 of 7 October 2016 (pour une République numérique)
   added it. It lets individuals reproduce architecture and sculpture that is
   permanently on public roads, but only for non-commercial use.
-- Lidscape is free, but the MIT licence lets anyone copy and sell it. Do not
+- Glugg is free, but the MIT licence lets anyone copy and sell it. Do not
   rely on the 2016 exception. Draw only works that are out of copyright. The
   term is the author's life plus 70 years.
 - Eiffel Tower, by day: the tower and its image are in the public domain.

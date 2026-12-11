@@ -19,8 +19,8 @@
     const choices = [new URLSearchParams(location.search).get('lang'), storedLang, window.lidscapeMacLanguage, ...(navigator.languages ?? [navigator.language])]
     const lang = choices.map((value) => String(value ?? '').toLowerCase().slice(0, 2)).find((value) => value === 'sv' || value === 'en') ?? 'en'
     return lang === 'sv'
-      ? { error: 'Lidscape kunde inte laddas. Försök igen.', retry: 'Försök igen', loading: 'Lidscape laddar.' }
-      : { error: 'Lidscape could not load. Try again.', retry: 'Try again', loading: 'Lidscape is loading.' }
+      ? { error: 'Glugg kunde inte laddas. Försök igen.', retry: 'Försök igen', loading: 'Glugg laddar.' }
+      : { error: 'Glugg could not load. Try again.', retry: 'Try again', loading: 'Glugg is loading.' }
   }
   function showLoadError() {
     if (started || document.getElementById('no-webgl')) return

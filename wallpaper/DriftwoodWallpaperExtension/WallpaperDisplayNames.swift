@@ -37,7 +37,7 @@ func wallpaperDisplayLabels(
     for slot in slots {
         let name = screenNames[slot.displayUUID]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let fallback = slot.fallback.trimmingCharacters(in: .whitespacesAndNewlines)
-        let base = name.isEmpty ? (fallback.isEmpty ? "Lidscape (Display)" : fallback) : "Lidscape (\(name))"
+        let base = name.isEmpty ? (fallback.isEmpty ? "Glugg (Display)" : fallback) : "Glugg (\(name))"
         bases[slot.displayUUID] = base
         groups[key(base), default: []].append(slot.displayUUID)
     }

@@ -75,7 +75,7 @@ impl BundleVerifier for MacBundleVerifier {
             .map_err(|e| format!("Cannot run codesign: {e}"))?;
         if !verified.status.success() {
             return Err(
-                "The wallpaper app does not have a valid Lidscape Developer ID signature".into(),
+                "The wallpaper app does not have a valid Glugg Developer ID signature".into(),
             );
         }
         Ok(())

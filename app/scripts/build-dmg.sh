@@ -87,4 +87,8 @@ if [ -n "$NOTARIZE" ]; then
   xcrun stapler validate "$APP" >/dev/null || { echo "FAIL: appen saknar notariseringsbiljett"; exit 1; }
   xcrun stapler validate "$DMG" >/dev/null || { echo "FAIL: DMG saknar notariseringsbiljett"; exit 1; }
 fi
-echo "OK: $DMG ($(du -h "$DMG" | cut -f1)), $(codesign -dv "$APP" 2>&1 | grep -E '^Authority=' | head -1)"
+# Tauri names the DMG after productName, which stays Lidscape so that the app file
+# keeps its name. The release file carries the name people see.
+RELEASE_DMG="src-tauri/target/release/bundle/dmg/Glugg_${VERSION}_aarch64.dmg"
+cp -f "$DMG" "$RELEASE_DMG"
+echo "OK: $RELEASE_DMG ($(du -h "$RELEASE_DMG" | cut -f1)), $(codesign -dv "$APP" 2>&1 | grep -E '^Authority=' | head -1)"

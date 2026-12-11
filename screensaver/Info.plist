@@ -4,7 +4,7 @@
   <key>CFBundleExecutable</key><string>LidscapeSaver</string>
   <key>CFBundleIdentifier</key><string>se.sandstream.lidscape.screensaver</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleName</key><string>Lidscape</string>
+  <key>CFBundleName</key><string>Glugg</string>
   <key>CFBundlePackageType</key><string>BNDL</string>
   <key>CFBundleShortVersionString</key><string>0.0.0</string>
   <key>CFBundleVersion</key><string>1</string>
