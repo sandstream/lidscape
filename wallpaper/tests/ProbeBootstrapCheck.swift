@@ -190,7 +190,7 @@ struct ProbeBootstrapCheck {
         try JSONSerialization.data(withJSONObject: firstMetadata).write(to: firstSlot)
         try ProbeBootstrap.refreshDisplayNames(docs: hotplug, names: [first: "Built-in Retina Display"])
         let renamed = try JSONSerialization.jsonObject(with: Data(contentsOf: firstSlot)) as! [String: Any]
-        precondition(renamed["displayName"] as? String == "Lidscape (Built-in Retina Display)", "Existing slot name did not refresh")
+        precondition(renamed["displayName"] as? String == "Glugg (Built-in Retina Display)", "Existing slot name did not refresh")
         precondition(renamed["choiceID"] as? String == originalChoice && renamed["anchorPath"] as? String == originalAnchor,
                      "A name refresh must not change choice identity")
         precondition(renamed["customField"] as? String == "keep", "A name refresh discarded slot metadata")
@@ -225,7 +225,7 @@ struct ProbeBootstrapCheck {
         close(nameLock)
         precondition(latestFinished.wait(timeout: .now() + 5) == .success, "Latest name was not written after lock release")
         let latest = try JSONSerialization.jsonObject(with: Data(contentsOf: firstSlot)) as! [String: Any]
-        precondition(latest["displayName"] as? String == "Lidscape (Latest)", "An older name replaced the latest name")
+        precondition(latest["displayName"] as? String == "Glugg (Latest)", "An older name replaced the latest name")
         precondition(runs.read() == 2, "Repeated updates while locked must be coalesced")
         try checkFile(secondSlot, equals: secondSlotData, "Queued refresh changed a disconnected screen")
 
@@ -263,8 +263,8 @@ struct ProbeBootstrapCheck {
         try ProbeBootstrap.refreshDisplayNames(docs: hotplug, names: [first: "Built-in Retina Display", second: "Studio Display"])
         let firstActive = try JSONSerialization.jsonObject(with: Data(contentsOf: firstSlot)) as! [String: Any]
         let secondActive = try JSONSerialization.jsonObject(with: Data(contentsOf: secondSlot)) as! [String: Any]
-        precondition(firstActive["displayName"] as? String == "Lidscape (Built-in Retina Display)" &&
-                     secondActive["displayName"] as? String == "Lidscape (Studio Display)",
+        precondition(firstActive["displayName"] as? String == "Glugg (Built-in Retina Display)" &&
+                     secondActive["displayName"] as? String == "Glugg (Studio Display)",
                      "Both connected screen names must refresh")
         precondition(secondActive["choiceID"] as? String == secondChoice, "Refreshing both screens changed a choice ID")
         let afterNameRefresh = try manifest(hotplug)
@@ -278,13 +278,13 @@ struct ProbeBootstrapCheck {
         try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: existing)
         try ProbeBootstrap.createIfMissing(Data("replacement".utf8), at: symlink)
         try checkFile(existing, equals: Data("original".utf8), "Create followed an existing link")
-        precondition(ProbeBootstrap.slotName(screenName: "Built-in Retina Display", index: 1) == "Lidscape (Built-in Retina Display)", "Slot name ignored the screen name")
-        precondition(ProbeBootstrap.slotName(screenName: "  ", index: 1) == "Lidscape (Display 2)", "Blank screen name has no fallback")
-        precondition(ProbeBootstrap.slotName(screenName: nil, index: 0) == "Lidscape (Display 1)", "Missing screen name has no fallback")
+        precondition(ProbeBootstrap.slotName(screenName: "Built-in Retina Display", index: 1) == "Glugg (Built-in Retina Display)", "Slot name ignored the screen name")
+        precondition(ProbeBootstrap.slotName(screenName: "  ", index: 1) == "Glugg (Display 2)", "Blank screen name has no fallback")
+        precondition(ProbeBootstrap.slotName(screenName: nil, index: 0) == "Glugg (Display 1)", "Missing screen name has no fallback")
         let slot = docs.appendingPathComponent("slot.json")
-        try Data("{\"displayName\":\"Lidscape (Display 2)\"}".utf8).write(to: slot)
-        try ProbeBootstrap.replaceFile(Data("{\"displayName\":\"Lidscape (Studio)\"}".utf8), at: slot)
-        try checkFile(slot, equals: Data("{\"displayName\":\"Lidscape (Studio)\"}".utf8), "Slot refresh kept the old name")
+        try Data("{\"displayName\":\"Glugg (Display 2)\"}".utf8).write(to: slot)
+        try ProbeBootstrap.replaceFile(Data("{\"displayName\":\"Glugg (Studio)\"}".utf8), at: slot)
+        try checkFile(slot, equals: Data("{\"displayName\":\"Glugg (Studio)\"}".utf8), "Slot refresh kept the old name")
         print("Wallpaper bootstrap: OK")
     }
 }

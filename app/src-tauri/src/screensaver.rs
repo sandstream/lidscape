@@ -173,7 +173,7 @@ fn request_install_with(
     open: impl Fn(&Path) -> Result<(), String>,
 ) -> Result<(), String> {
     if !current_bundle(&paths.source) {
-        return Err("The Lidscape screen saver is missing from the app".into());
+        return Err("The Glugg screen saver is missing from the app".into());
     }
     verify(&paths.source).map_err(|error| {
         if error == "LIDSCAPE_SAVER_UNVERIFIED" {
@@ -230,7 +230,7 @@ fn verify_owned_bundle(path: &Path) -> Result<(), String> {
     real_directory(path)?;
     let identifier = bundle_id(path).ok_or("The screen saver has no valid identifier")?;
     if identifier != BUNDLE_ID && identifier != LEGACY_BUNDLE_ID {
-        return Err("The screen saver at this location does not belong to Lidscape".into());
+        return Err("The screen saver at this location does not belong to Glugg".into());
     }
     let requirement = format!("=anchor apple generic and identifier \"{identifier}\" and certificate leaf[subject.OU] = \"{TEAM_ID}\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists");
     let result = Command::new("/usr/bin/codesign")

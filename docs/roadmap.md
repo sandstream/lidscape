@@ -1,4 +1,4 @@
-# Lidscape: plan
+# Glugg: plan
 
 ## Capability status
 
@@ -8,7 +8,7 @@
 | Map fold from the lid | Built. Peter confirmed the fold direction on a real MacBook. |
 | Mac screen saver | Partial. macOS full-screen rendering and the native lid connection passed on a real MacBook. Physical lid closing and wake-up remain before publication. |
 | iPhone motion screen saver | Planned. The paper scene responds to phone tilt in a full-screen app. |
-| iPhone Lock Screen image | Planned. Export a still image or short Live Photo from Lidscape. |
+| iPhone Lock Screen image | Planned. Export a still image or short Live Photo from Glugg. |
 | Desktop wallpaper | Partial. Installation, separate settings, the Lock Screen, and removal passed a real Mac test. Updates and power behavior remain. |
 | Separate menus for other motifs | Partial. Two motifs are built: a paper Formula 1 car and a brick car. The scene menu and the map panel list cities and motifs in separate groups. The wallpaper settings list only cities. |
 

@@ -4,7 +4,7 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SAVER="$ROOT/dist/LidscapeScreenSaver.saver"
 VERSION=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' "$ROOT/app/src-tauri/tauri.conf.json" | head -1)
-ARCHIVE="$ROOT/dist/Lidscape-Screen-Saver_${VERSION}_arm64.zip"
+ARCHIVE="$ROOT/dist/Glugg-Screen-Saver_${VERSION}_arm64.zip"
 
 case "${1:-}" in
   '') ;;
@@ -20,7 +20,7 @@ if [ "${1:-}" = '--notarize' ]; then
   ISSUER=${APPLE_API_ISSUER:?Set APPLE_API_ISSUER}
   KEY_PATH=${APPLE_API_KEY_PATH:?Set APPLE_API_KEY_PATH}
   test -f "$KEY_PATH" || { echo 'The App Store Connect API key is missing.' >&2; exit 1; }
-  SUBMISSION="$ROOT/dist/Lidscape-Screen-Saver-notary.zip"
+  SUBMISSION="$ROOT/dist/Glugg-Screen-Saver-notary.zip"
   /usr/bin/ditto -c -k --keepParent "$SAVER" "$SUBMISSION"
   xcrun notarytool submit "$SUBMISSION" --key "$KEY_PATH" --key-id "$KEY_ID" --issuer "$ISSUER" --wait
   xcrun stapler staple "$SAVER"

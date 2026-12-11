@@ -202,11 +202,11 @@ fn supported() -> bool {
 fn verify_running_app() -> Result<(), String> {
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
     let bundle = executable.parent().and_then(Path::parent).and_then(Path::parent)
-        .ok_or("Cannot locate the signed Lidscape app")?;
+        .ok_or("Cannot locate the signed Glugg app")?;
     let requirement = "=anchor apple generic and identifier \"se.sandstream.lidscape\" and certificate leaf[subject.OU] = \"VDE8E369XE\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists";
     let result = Command::new("/usr/bin/codesign").args(["--verify", "--strict", "-R", requirement])
-        .arg(bundle).output().map_err(|error| format!("Cannot verify Lidscape: {error}"))?;
-    if !result.status.success() { return Err("Install the signed Lidscape app before installing its wallpaper".into()); }
+        .arg(bundle).output().map_err(|error| format!("Cannot verify Glugg: {error}"))?;
+    if !result.status.success() { return Err("Install the signed Glugg app before installing its wallpaper".into()); }
     Ok(())
 }
 
@@ -260,7 +260,7 @@ fn status(paths: &Paths) -> Result<WallpaperStatus, String> {
         match installer::Installer::new(paths.applications.clone(), installer::MacBundleVerifier)?.status()?.installation {
             installer::Installation::Owned => true,
             installer::Installation::Missing => false,
-            installer::Installation::Other => return Err("Another app uses the Lidscape wallpaper location".into()),
+            installer::Installation::Other => return Err("Another app uses the Glugg wallpaper location".into()),
         }
     } else { false };
     let settings = if installed {
@@ -468,7 +468,7 @@ pub fn uninstall_wallpaper(app: tauri::AppHandle, confirmed_unused: bool) -> Res
     let installer = installer::Installer::new(paths.applications.clone(), installer::MacBundleVerifier)?;
     match installer.status()?.installation {
         installer::Installation::Missing => return Err("The wallpaper app is already absent. Refresh its status.".into()),
-        installer::Installation::Other => return Err("Another app uses the Lidscape wallpaper location".into()),
+        installer::Installation::Other => return Err("Another app uses the Glugg wallpaper location".into()),
         installer::Installation::Owned => {
         installer::MacBundleVerifier.verify(&paths.installed())?;
         let extension = paths.installed().join("Contents/Extensions/LidscapeWallpaperExtension.appex");

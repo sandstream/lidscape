@@ -36,7 +36,7 @@ fn mac_language() -> String {
     String::new()
 }
 
-/// A newer Lidscape on GitHub, or None. None also when GitHub cannot be reached.
+/// A newer Glugg on GitHub, or None. None also when GitHub cannot be reached.
 #[tauri::command]
 async fn check_update(app: tauri::AppHandle) -> Option<update::Update> {
     let current = app.package_info().version.to_string();
@@ -50,18 +50,24 @@ async fn check_update(app: tauri::AppHandle) -> Option<update::Update> {
     .unwrap_or(None)
 }
 
-const REPO: &str = "https://github.com/sandstream/lidscape";
+/// The repository by its name today and by its name after the rename to glugg.
+const REPOS: [&str; 2] = ["https://github.com/sandstream/lidscape", "https://github.com/sandstream/glugg"];
 
 /// True for the repository's own pages, such as a release or CONTRIBUTING.md.
 fn repo_link(url: &str) -> bool {
-    !url.chars().any(char::is_whitespace) && (url == REPO || url.starts_with(&format!("{REPO}/")))
+    !url.chars().any(char::is_whitespace) && REPOS.iter().any(|repo| url == *repo || url.starts_with(&format!("{repo}/")))
 }
 
-/// Opens a page of the Lidscape repository in the browser, and no other page.
+/// The name people see. The bundle, the file and the stored settings keep the name
+/// lidscape, so that updates and saved choices keep working. The default menu
+/// (About, Hide, Quit) takes its name from here.
+const APP_NAME: &str = "Glugg";
+
+/// Opens a page of the app's repository in the browser, and no other page.
 #[tauri::command]
 fn open_link(url: String) -> Result<(), String> {
     if !repo_link(&url) {
-        return Err("not a Lidscape page".into());
+        return Err("not a Glugg page".into());
     }
     Command::new("open").arg(&url).spawn().map_err(|e| e.to_string())?;
     Ok(())
@@ -106,8 +112,12 @@ pub fn run() {
                 .build()?;
             Ok(())
         })
-        .build(tauri::generate_context!())
-        .expect("error while building Lidscape");
+        .build({
+            let mut context = tauri::generate_context!();
+            context.package_info_mut().name = APP_NAME.into();
+            context
+        })
+        .expect("error while building Glugg");
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
@@ -131,5 +141,9 @@ mod tests {
         assert!(!repo_link("https://github.com/sandstream/lidscape/x y"));
         assert!(!repo_link("https://evil.example/?https://github.com/sandstream/lidscape/"));
         assert!(!repo_link("file:///etc/passwd"));
+        assert!(repo_link("https://github.com/sandstream/glugg"));
+        assert!(repo_link("https://github.com/sandstream/glugg/releases/tag/v0.3.0"));
+        assert!(!repo_link("https://github.com/sandstream/glugg-releases"));
+        assert!(!repo_link("https://github.com/sandstream/glugg/x y"));
     }
 }

@@ -199,7 +199,7 @@ final class LidscapeSaverView: ScreenSaverView, WKNavigationDelegate, WKScriptMe
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 300),
             styleMask: [.titled], backing: .buffered, defer: false
         )
-        sheet.title = swedish ? "Lidscape: skärmsläckare" : "Lidscape screen saver"
+        sheet.title = swedish ? "Glugg: skärmsläckare" : "Glugg screen saver"
         let content = NSView(frame: sheet.contentRect(forFrameRect: sheet.frame))
         sheet.contentView = content
 
